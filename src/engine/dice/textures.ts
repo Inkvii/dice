@@ -78,6 +78,34 @@ function tracePolygon(ctx: CanvasRenderingContext2D, f: FaceLayout) {
   ctx.closePath();
 }
 
+/** Draws the numeral(s) of one face; `fill` / `shadow` default to the classic white look. */
+function drawFaceNumerals(
+  ctx: CanvasRenderingContext2D,
+  def: DieDefinition,
+  face: DieDefinition['faces'][number],
+  f: FaceLayout,
+  fill?: string,
+  shadow?: boolean,
+) {
+    if (def.readMode === 'vertex') {
+      // d4: one number near each corner, pointing towards that corner.
+      const size = f.inradiusPx * 0.62;
+      face.vertexIndices.forEach((vi, k) => {
+        const c = f.corners[k];
+        const pos = { x: c.x * 0.5, y: c.y * 0.5 };
+        const angle = Math.atan2(c.x, c.y);
+        drawNumeral(ctx, String(def.vertexValues[vi]), f.cx + pos.x * f.scale, f.cy - pos.y * f.scale, size, angle, size, fill, shadow);
+      });
+    } else {
+      const sides = face.vertexIndices.length;
+      const factor = sides === 3 ? 1.05 : sides === 4 ? 1.05 : 0.95;
+      const size = f.inradiusPx * factor;
+      // Shift triangle numerals slightly towards the "up" vertex for optical centring.
+      const offsetY = sides === 3 ? f.inradiusPx * 0.08 : 0;
+      drawNumeral(ctx, String(face.value), f.cx, f.cy - offsetY, size, 0, f.inradiusPx * 1.45, fill, shadow);
+    }
+}
+
 /** Procedurally draws the number atlas for one die type. */
 export function createDieTexture(def: DieDefinition, atlas: AtlasLayout, color: string): CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -104,23 +132,7 @@ export function createDieTexture(def: DieDefinition, atlas: AtlasLayout, color: 
     ctx.fill();
 
 
-    if (def.readMode === 'vertex') {
-      // d4: one number near each corner, pointing towards that corner.
-      const size = f.inradiusPx * 0.62;
-      face.vertexIndices.forEach((vi, k) => {
-        const c = f.corners[k];
-        const pos = { x: c.x * 0.5, y: c.y * 0.5 };
-        const angle = Math.atan2(c.x, c.y);
-        drawNumeral(ctx, String(def.vertexValues[vi]), f.cx + pos.x * f.scale, f.cy - pos.y * f.scale, size, angle, size);
-      });
-    } else {
-      const sides = face.vertexIndices.length;
-      const factor = sides === 3 ? 1.05 : sides === 4 ? 1.05 : 0.95;
-      const size = f.inradiusPx * factor;
-      // Shift triangle numerals slightly towards the "up" vertex for optical centring.
-      const offsetY = sides === 3 ? f.inradiusPx * 0.08 : 0;
-      drawNumeral(ctx, String(face.value), f.cx, f.cy - offsetY, size, 0, f.inradiusPx * 1.45);
-    }
+    drawFaceNumerals(ctx, def, face, f);
   });
 
   const texture = new CanvasTexture(canvas);
@@ -130,8 +142,8 @@ export function createDieTexture(def: DieDefinition, atlas: AtlasLayout, color: 
 }
 
 /**
- * Transparent overlay holding only the edges (bevels, gaps and a thin rim
- * inside each face) in `edgeColor`. Face interiors stay fully transparent.
+ * Transparent overlay holding the edges (bevels, gaps and a thin rim inside
+ * each face) and the numerals, all in `edgeColor`. The rest stays transparent.
  */
 export function createEdgeTexture(def: DieDefinition, atlas: AtlasLayout, edgeColor: string): CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -143,7 +155,7 @@ export function createEdgeTexture(def: DieDefinition, atlas: AtlasLayout, edgeCo
   ctx.fillStyle = edgeColor;
   ctx.fillRect(0, 0, atlas.width, atlas.height);
 
-  def.faces.forEach((_face, fi) => {
+  def.faces.forEach((face, fi) => {
     const f = atlas.faces[fi];
     ctx.save();
     tracePolygon(ctx, f);
@@ -155,6 +167,8 @@ export function createEdgeTexture(def: DieDefinition, atlas: AtlasLayout, edgeCo
     tracePolygon(ctx, f);
     ctx.stroke();
     ctx.restore();
+    // Numerals take the edge colour too.
+    drawFaceNumerals(ctx, def, face, f, edgeColor, false);
   });
 
   const texture = new CanvasTexture(canvas);
