@@ -71,6 +71,13 @@ const EDGE_FADE = 0.4;
 /** Seconds before the result opens when a die glows. */
 const GLOW_HOLD = 1.7;
 
+/** Render rate cap: physics runs at 60 Hz, so drawing faster (120 Hz displays) only burns GPU. */
+const MAX_FPS = 60;
+const FRAME_INTERVAL = 1000 / MAX_FPS;
+/** Device pixel ratio cap and total drawing-buffer pixel budget (MSAA is on, so this stays sharp). */
+const MAX_PIXEL_RATIO = 1.5;
+const MAX_PIXELS = 6_000_000;
+
 /** Max |x| / |z| of a held die's centre so it is released inside the walls. */
 const DIE_LIMIT_X = TRAY.width / 2 - 1.15;
 const DIE_LIMIT_Z = TRAY.depth / 2 - 1.15;
@@ -131,7 +138,12 @@ export class DiceEngine {
   private disposed = false;
   private rafId = 0;
   private lastTime = 0;
+  private nextFrameTime = 0;
   private time = 0;
+  /** Paused by the UI (e.g. a modal covers the scene): no simulation, no rendering. */
+  private paused = false;
+  /** Forces one render even when the scene is otherwise static (resize, unpause). */
+  private dirty = true;
 
   private listeners: Listeners = { phaseChange: new Set(), rollComplete: new Set() };
   private _phase: GamePhase = 'idle';
@@ -198,7 +210,6 @@ export class DiceEngine {
       if (this.disposed) return;
 
       const renderer = new WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
       renderer.outputColorSpace = SRGBColorSpace;
       renderer.toneMapping = ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.0;
@@ -432,13 +443,35 @@ export class DiceEngine {
   // ---------------------------------------------------------------------------
   // Loop
 
+  /** Pauses / resumes the simulation and rendering (time does not advance while paused). */
+  setPaused(paused: boolean): void {
+    if (this.paused === paused) return;
+    this.paused = paused;
+    this.dirty = true;
+  }
+
+  /** True when nothing on screen can change until the user acts: the settled highlight has finished. */
+  private isStatic(): boolean {
+    if (this._phase !== 'settled' || this.highlightTime < 0) return false;
+    if (this.highlightTime < Math.max(this.highlightDuration, REST.highlightTime, EDGE_FADE)) return false;
+    return this.dice.every((d) => d.body.isSleeping());
+  }
+
   private tick = (now: number): void => {
     if (this.disposed) return;
     this.rafId = requestAnimationFrame(this.tick);
+    // Cap the frame rate; small tolerance so a 60 Hz display never skips a frame.
+    if (now < this.nextFrameTime - 1) return;
+    this.nextFrameTime = Math.max(this.nextFrameTime + FRAME_INTERVAL, now);
     const dt = Math.min((now - this.lastTime) / 1000, 0.1);
     this.lastTime = now;
-    this.time += dt;
-    this.update(dt);
+    if (this.paused || this.isStatic()) {
+      if (!this.dirty) return;
+    } else {
+      this.time += dt;
+      this.update(dt);
+    }
+    this.dirty = false;
     if (this.renderer && this.stage) this.renderer.render(this.stage.scene, this.stage.camera);
   };
 
@@ -735,9 +768,11 @@ export class DiceEngine {
     const container = this.canvas.parentElement ?? this.canvas;
     const w = Math.max(1, container.clientWidth);
     const h = Math.max(1, container.clientHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    const budget = Math.sqrt(MAX_PIXELS / (w * h));
+    renderer.setPixelRatio(Math.max(1, Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO, budget)));
     renderer.setSize(w, h, false);
     stage.resize(w / h);
+    this.dirty = true;
   }
 
   /** Stops the loop and releases every GPU / physics / DOM resource. Idempotent. */

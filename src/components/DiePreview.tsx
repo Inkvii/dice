@@ -29,7 +29,7 @@ const TILT_Z = 0.12;
 
 function createPreview(canvas: HTMLCanvasElement, type: DieType, initial: DieStyle): PreviewApi {
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.toneMapping = ACESFilmicToneMapping;
 
@@ -82,14 +82,18 @@ function createPreview(canvas: HTMLCanvasElement, type: DieType, initial: DieSty
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let raf = 0;
   const t0 = performance.now();
+  let next = 0;
   const frame = (now: number) => {
+    raf = requestAnimationFrame(frame);
+    // 30 fps is plenty for a slow sway.
+    if (now < next - 1) return;
+    next = Math.max(next + 1000 / 30, now);
     if (mesh) {
       // Slight, slow sway around a fixed tilt instead of a full spin.
       const t = reduceMotion ? 0 : (now - t0) / 1000;
       mesh.rotation.set(TILT_X + Math.sin(t * 0.6) * 0.12, t * 0.5, TILT_Z);
     }
     renderer.render(scene, camera);
-    raf = requestAnimationFrame(frame);
   };
   raf = requestAnimationFrame(frame);
 

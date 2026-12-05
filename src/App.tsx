@@ -49,7 +49,6 @@ export default function App() {
   const [config, setConfig] = useState<DiceConfig>(() => ({ ...DEFAULT_DICE_CONFIG }));
   const [styles, setStyles] = useState<DiceStyles>(defaultStyles);
   const [styleTarget, setStyleTarget] = useState<DieType | null>(null);
-  const { phase, result, ready, error, resetToHand } = useDiceEngine(canvasRef, config, styles);
 
   const [rollMode, setRollMode] = useState<RollMode>('classic');
   const canChooseMode = isSingleType(config) && countDice(config) > 1;
@@ -61,6 +60,13 @@ export default function App() {
 
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [viewed, setViewed] = useState<HistoryEntry | null>(null);
+  // A modal covering the scene pauses it (the settled result popup is already static).
+  const { phase, result, ready, error, resetToHand } = useDiceEngine(
+    canvasRef,
+    config,
+    styles,
+    styleTarget !== null || viewed !== null,
+  );
   const recorded = useRef<typeof result>(null);
   useEffect(() => {
     if (!result || recorded.current === result) return;

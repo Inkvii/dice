@@ -27,6 +27,8 @@ export function useDiceEngine(
   canvasRef: RefObject<HTMLCanvasElement | null>,
   config: DiceConfig,
   styles: DiceStyles,
+  /** Stops simulating / rendering while the scene is covered (e.g. by a modal). */
+  paused = false,
 ): DiceEngineState {
   const engineRef = useRef<DiceEngine | null>(null);
   const [phase, setPhase] = useState<GamePhase>('idle');
@@ -75,6 +77,10 @@ export function useDiceEngine(
   useEffect(() => {
     engineRef.current?.setDiceStyles(styles);
   }, [styles]);
+
+  useEffect(() => {
+    engineRef.current?.setPaused(paused);
+  }, [paused, ready]);
 
   const resetToHand = useCallback(() => {
     engineRef.current?.resetToHand();
