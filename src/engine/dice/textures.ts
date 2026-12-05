@@ -25,6 +25,8 @@ function drawNumeral(
   size: number,
   angle: number,
   maxWidth: number,
+  fill: string = NUMERAL_COLOR,
+  shadow = true,
 ) {
   ctx.save();
   ctx.translate(x, y);
@@ -46,10 +48,12 @@ function drawNumeral(
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
-  ctx.shadowBlur = size * 0.06;
-  ctx.shadowOffsetY = size * 0.025;
-  ctx.fillStyle = NUMERAL_COLOR;
+  if (shadow) {
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
+    ctx.shadowBlur = size * 0.06;
+    ctx.shadowOffsetY = size * 0.025;
+  }
+  ctx.fillStyle = fill;
   ctx.fillText(text, 0, baseline);
   if (underline) {
     const w = m.width * 0.78;
@@ -113,6 +117,53 @@ export function createDieTexture(def: DieDefinition, atlas: AtlasLayout, color: 
       // Shift triangle numerals slightly towards the "up" vertex for optical centring.
       const offsetY = sides === 3 ? f.inradiusPx * 0.08 : 0;
       drawNumeral(ctx, String(face.value), f.cx, f.cy - offsetY, size, 0, f.inradiusPx * 1.45);
+    }
+  });
+
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/**
+ * Emissive mask for the glowing state: bright face centres that fall off
+ * towards the edges (bevels / gaps stay a dim shade of the glow colour) and dark numerals, so the
+ * numbers stay readable while the die glows.
+ */
+export function createGlowMask(def: DieDefinition, atlas: AtlasLayout): CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = atlas.width;
+  canvas.height = atlas.height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('2D canvas not available');
+
+  ctx.fillStyle = '#5a5a5a';
+  ctx.fillRect(0, 0, atlas.width, atlas.height);
+
+  def.faces.forEach((face, fi) => {
+    const f = atlas.faces[fi];
+    const grad = ctx.createRadialGradient(f.cx, f.cy, 0, f.cx, f.cy, f.inradiusPx * 1.35);
+    grad.addColorStop(0, '#fff');
+    grad.addColorStop(0.55, '#d0d0d0');
+    grad.addColorStop(1, '#6a6a6a');
+    tracePolygon(ctx, f);
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    if (def.readMode === 'vertex') {
+      const size = f.inradiusPx * 0.62;
+      face.vertexIndices.forEach((vi, k) => {
+        const c = f.corners[k];
+        const angle = Math.atan2(c.x, c.y);
+        drawNumeral(ctx, String(def.vertexValues[vi]), f.cx + c.x * 0.5 * f.scale, f.cy - c.y * 0.5 * f.scale, size, angle, size, '#000', false);
+      });
+    } else {
+      const sides = face.vertexIndices.length;
+      const factor = sides === 3 ? 1.05 : sides === 4 ? 1.05 : 0.95;
+      const size = f.inradiusPx * factor;
+      const offsetY = sides === 3 ? f.inradiusPx * 0.08 : 0;
+      drawNumeral(ctx, String(face.value), f.cx, f.cy - offsetY, size, 0, f.inradiusPx * 1.45, '#000', false);
     }
   });
 
