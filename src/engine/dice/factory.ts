@@ -4,7 +4,6 @@ import {
   EDGE_STYLES,
   sameStyle,
   type DiceStyles,
-  type DieFinish,
   type DieType,
   type DieVariant,
 } from '../types';
@@ -14,13 +13,6 @@ import { createDieTexture, createEdgeTexture } from './textures';
 
 type EdgeVariant = Exclude<DieVariant, 'classic'>;
 type DieMesh = Mesh<BufferGeometry, MeshPhysicalMaterial>;
-
-/** Physical material parameters per finish. */
-export const FINISH_SURFACE: Record<DieFinish, { roughness: number; metalness: number; clearcoat: number; clearcoatRoughness: number }> = {
-  matte: { roughness: 0.85, metalness: 0, clearcoat: 0, clearcoatRoughness: 0.5 },
-  glossy: { roughness: 0.32, metalness: 0, clearcoat: 0.7, clearcoatRoughness: 0.18 },
-  metallic: { roughness: 0.3, metalness: 0.65, clearcoat: 0.3, clearcoatRoughness: 0.25 },
-};
 
 interface DieAssets {
   def: DieDefinition;
@@ -80,7 +72,8 @@ export class DiceFactory {
   /** Creates a die mesh with a hidden child overlay that paints the min / max edges. */
   createMesh(type: DieType): DieMesh {
     const { geometry, texture } = this.getAssets(type);
-    const surface = FINISH_SURFACE[this.styles[type].finish];
+    const { roughness, metalness, clearcoat, clearcoatRoughness } = this.styles[type];
+    const surface = { roughness, metalness, clearcoat, clearcoatRoughness };
     const mesh = new Mesh(geometry, new MeshPhysicalMaterial({ ...surface, map: texture }));
     mesh.castShadow = true;
     mesh.receiveShadow = true;

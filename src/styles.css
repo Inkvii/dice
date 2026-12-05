@@ -821,8 +821,31 @@ button {
   cursor: pointer;
 }
 
-.style-modal__finish {
+.style-modal__sliders {
+  display: grid;
+  gap: 8px;
   margin-top: 14px;
+  text-align: left;
+}
+
+.style-modal__slider {
+  display: grid;
+  grid-template-columns: 7.5em 1fr 3ch;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.style-modal__slider input {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.style-modal__slider output {
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
 }
 
 .style-modal__actions {

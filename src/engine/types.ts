@@ -118,26 +118,44 @@ export function describeConfig(config: DiceConfig): string {
     .join(' + ');
 }
 
-/** Material finish of a die. */
-export type DieFinish = 'matte' | 'glossy' | 'metallic';
+/** Physical material parameters (all 0..1) used by the dice shader. */
+export interface DieSurface {
+  roughness: number;
+  metalness: number;
+  clearcoat: number;
+  clearcoatRoughness: number;
+}
 
-export const DIE_FINISHES: readonly DieFinish[] = ['matte', 'glossy', 'metallic'];
+export const SURFACE_KEYS = ['roughness', 'metalness', 'clearcoat', 'clearcoatRoughness'] as const;
+
+export const DEFAULT_SURFACE: Readonly<DieSurface> = {
+  roughness: 0.32,
+  metalness: 0,
+  clearcoat: 0.7,
+  clearcoatRoughness: 0.18,
+};
+
+/** Surfaces of the former matte / glossy / metallic presets, used to migrate saved data. */
+const LEGACY_FINISHES: Record<string, DieSurface> = {
+  matte: { roughness: 0.85, metalness: 0, clearcoat: 0, clearcoatRoughness: 0.5 },
+  glossy: DEFAULT_SURFACE,
+  metallic: { roughness: 0.3, metalness: 0.65, clearcoat: 0.3, clearcoatRoughness: 0.25 },
+};
 
 /** Look shared by every die of one type. */
-export interface DieStyle {
+export interface DieStyle extends DieSurface {
   /** Colour of the flat faces. */
   face: string;
   /** Colour of the bevels and the thin rim around each face. */
   edge: string;
   /** Colour of the numerals. */
   number: string;
-  finish: DieFinish;
 }
 
 export type DiceStyles = Record<DieType, DieStyle>;
 
 export function defaultStyle(type: DieType): DieStyle {
-  return { face: SURFACE_COLORS[type], edge: SURFACE_COLORS[type], number: '#ffffff', finish: 'glossy' };
+  return { face: SURFACE_COLORS[type], edge: SURFACE_COLORS[type], number: '#ffffff', ...DEFAULT_SURFACE };
 }
 
 export function defaultStyles(): DiceStyles {
@@ -145,7 +163,7 @@ export function defaultStyles(): DiceStyles {
 }
 
 export function sameStyle(a: DieStyle, b: DieStyle): boolean {
-  return a.face === b.face && a.edge === b.edge && a.number === b.number && a.finish === b.finish;
+  return a.face === b.face && a.edge === b.edge && a.number === b.number && SURFACE_KEYS.every((k) => a[k] === b[k]);
 }
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
@@ -160,11 +178,17 @@ export function parseStyles(value: unknown): DiceStyles {
     const r = raw as Record<string, unknown>;
     const color = (v: unknown, fallback: string) => (typeof v === 'string' && HEX_COLOR.test(v) ? v : fallback);
     const base = result[type];
+    const legacy = typeof r.finish === 'string' ? LEGACY_FINISHES[r.finish] : undefined;
+    const surface: DieSurface = { ...DEFAULT_SURFACE };
+    for (const k of SURFACE_KEYS) {
+      const v = r[k];
+      surface[k] = typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : (legacy?.[k] ?? base[k]);
+    }
     result[type] = {
       face: color(r.face, base.face),
       edge: color(r.edge, base.edge),
       number: color(r.number, base.number),
-      finish: DIE_FINISHES.find((f) => f === r.finish) ?? base.finish,
+      ...surface,
     };
   }
   return result;

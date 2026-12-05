@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useEscapeKey } from '../hooks/useEscapeKey';
-import { DIE_FINISHES, defaultStyle, type DieStyle, type DieType } from '../engine/types';
+import { defaultStyle, type DieStyle, type DieSurface, type DieType } from '../engine/types';
 import { DiePreview } from './DiePreview';
 
 interface DieStyleModalProps {
@@ -15,6 +15,13 @@ const COLOR_FIELDS = [
   { key: 'edge', label: 'Edges' },
   { key: 'number', label: 'Numbers' },
 ] as const;
+
+const SURFACE_FIELDS: readonly { key: keyof DieSurface; label: string }[] = [
+  { key: 'roughness', label: 'Roughness' },
+  { key: 'metalness', label: 'Metalness' },
+  { key: 'clearcoat', label: 'Clearcoat' },
+  { key: 'clearcoatRoughness', label: 'Coat roughness' },
+];
 
 export function DieStyleModal({ type, style, onConfirm, onCancel }: DieStyleModalProps) {
   const [draft, setDraft] = useState<DieStyle>(style);
@@ -40,17 +47,20 @@ export function DieStyleModal({ type, style, onConfirm, onCancel }: DieStyleModa
           ))}
         </div>
 
-        <div className="mode-group style-modal__finish" role="group" aria-label="Finish">
-          {DIE_FINISHES.map((finish) => (
-            <button
-              key={finish}
-              type="button"
-              className={`mode-group__btn${draft.finish === finish ? ' mode-group__btn--active' : ''}`}
-              aria-pressed={draft.finish === finish}
-              onClick={() => setDraft((d) => ({ ...d, finish }))}
-            >
-              {finish}
-            </button>
+        <div className="style-modal__sliders">
+          {SURFACE_FIELDS.map(({ key, label }) => (
+            <label key={key} className="style-modal__slider">
+              <span>{label}</span>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.01}
+                value={draft[key]}
+                onChange={(e) => setDraft((d) => ({ ...d, [key]: Number(e.target.value) }))}
+              />
+              <output>{draft[key].toFixed(2)}</output>
+            </label>
           ))}
         </div>
 
