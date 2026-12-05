@@ -14,7 +14,19 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
-import { HAND, overTrampoline, PHYSICS, REST, THROW, TRAMPOLINE, trampolineSurface, TRAY } from './config';
+import {
+  applyTrayLayout,
+  HAND,
+  overTrampoline,
+  PHYSICS,
+  PORTRAIT_ASPECT,
+  REST,
+  THROW,
+  TRAMPOLINE,
+  trampolineSurface,
+  TRAY,
+  type TrayLayout,
+} from './config';
 import { DiceFactory } from './dice/factory';
 import { readUpValue, type DieDefinition } from './dice/definitions';
 import { PointerInput, VelocityTracker } from './input';
@@ -78,9 +90,8 @@ const FRAME_INTERVAL = 1000 / MAX_FPS;
 const MAX_PIXEL_RATIO = 1.5;
 const MAX_PIXELS = 6_000_000;
 
-/** Max |x| / |z| of a held die's centre so it is released inside the walls. */
-const DIE_LIMIT_X = TRAY.width / 2 - 1.15;
-const DIE_LIMIT_Z = TRAY.depth / 2 - 1.15;
+/** Margin keeping a held die's centre far enough from the walls to be released inside them. */
+const DIE_WALL_MARGIN = 1.15;
 
 // Scratch objects (avoid per-frame allocations).
 const _v = new Vector3();
@@ -151,6 +162,9 @@ export class DiceEngine {
   private config: DiceConfig = { ...DEFAULT_DICE_CONFIG };
   private styles: DiceStyles = defaultStyles();
   private configDirty = true;
+  /** Tray layout the stage / physics were built for, and the one the screen wants. */
+  private layout: TrayLayout = 'landscape';
+  private wantedLayout: TrayLayout = 'landscape';
   private dice: DieInstance[] = [];
   private nextId = 1;
   private clusterRadius = 0;
@@ -208,6 +222,9 @@ export class DiceEngine {
     this.initPromise ??= (async () => {
       await initRapier();
       if (this.disposed) return;
+      this.wantedLayout = this.screenLayout();
+      this.layout = this.wantedLayout;
+      applyTrayLayout(this.layout);
 
       const renderer = new WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
       renderer.outputColorSpace = SRGBColorSpace;
@@ -267,7 +284,9 @@ export class DiceEngine {
     this.highlightTime = -1;
     this.lastResult = null;
     this.handTarget.copy(this.handRest);
-    if (this.configDirty) {
+    if (this.wantedLayout !== this.layout) {
+      this.rebuildWorld();
+    } else if (this.configDirty) {
       this.rebuildDice();
     } else {
       for (const d of this.dice) {
@@ -290,6 +309,30 @@ export class DiceEngine {
 
   // ---------------------------------------------------------------------------
   // Dice management
+
+  private screenLayout(): TrayLayout {
+    const container = this.canvas.parentElement ?? this.canvas;
+    const w = Math.max(1, container.clientWidth);
+    const h = Math.max(1, container.clientHeight);
+    return w / h < PORTRAIT_ASPECT ? 'portrait' : 'landscape';
+  }
+
+  /** Rebuilds the stage, the physics world and the dice for `wantedLayout`. */
+  private rebuildWorld(): void {
+    const renderer = this.renderer;
+    if (!renderer || !this.stage || !this.physics) return;
+    this.disposeDice();
+    this.stage.dispose();
+    this.physics.dispose();
+    this.layout = this.wantedLayout;
+    applyTrayLayout(this.layout);
+    this.stage = createStage(renderer);
+    this.physics = new Physics();
+    this.handPos.set(0, HAND.height, 0);
+    this.rebuildDice();
+    this.handPos.copy(this.handRest);
+    this.resize();
+  }
 
   private disposeDice(): void {
     for (const d of this.dice) {
@@ -523,6 +566,8 @@ export class DiceEngine {
     const shake = shaking ? MathUtils.clamp(this.handSpeed / HAND.maxShakeSpeed, 0, 1) : 0;
     const t = this.time;
     const slotK = 1 - Math.exp(-HAND.slotRate * dt);
+    const limitX = TRAY.width / 2 - DIE_WALL_MARGIN;
+    const limitZ = TRAY.depth / 2 - DIE_WALL_MARGIN;
 
     for (const d of this.dice) {
       const p = d.phase;
@@ -537,8 +582,8 @@ export class DiceEngine {
         _v.y += Math.sin(t * 1.6 + p) * 0.12;
       }
       // Squeeze dice against the walls instead of letting them leave the tray.
-      _v.x = MathUtils.clamp(_v.x, -DIE_LIMIT_X, DIE_LIMIT_X);
-      _v.z = MathUtils.clamp(_v.z, -DIE_LIMIT_Z, DIE_LIMIT_Z);
+      _v.x = MathUtils.clamp(_v.x, -limitX, limitX);
+      _v.z = MathUtils.clamp(_v.z, -limitZ, limitZ);
       d.pos.lerp(_v, shaking ? Math.min(1, slotK * 2) : slotK);
 
       // Rotation: steady tumble, faster and jittery while shaking.
@@ -768,6 +813,12 @@ export class DiceEngine {
     const container = this.canvas.parentElement ?? this.canvas;
     const w = Math.max(1, container.clientWidth);
     const h = Math.max(1, container.clientHeight);
+    this.wantedLayout = w / h < PORTRAIT_ASPECT ? 'portrait' : 'landscape';
+    // Switch the tray right away while idle; mid-roll it waits for resetToHand().
+    if (this.wantedLayout !== this.layout && this._phase === 'idle') {
+      this.rebuildWorld();
+      return;
+    }
     const budget = Math.sqrt(MAX_PIXELS / (w * h));
     renderer.setPixelRatio(Math.max(1, Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO, budget)));
     renderer.setSize(w, h, false);

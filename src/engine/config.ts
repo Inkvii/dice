@@ -3,37 +3,57 @@
  * World units are roughly "die-sized" (a d6 edge is ~1.1 units).
  */
 
+/** Floor sizes for wide (desktop / landscape) and tall (phone portrait) screens. */
+const LAYOUTS = {
+  landscape: { width: 26, depth: 17.5, stemWidth: 12 },
+  portrait: { width: 14, depth: 22, stemWidth: 8 },
+} as const;
+
+export type TrayLayout = keyof typeof LAYOUTS;
+
+/** Aspect ratio (width / height) below which the portrait tray is used. */
+export const PORTRAIT_ASPECT = 0.85;
+
+/**
+ * Tray dimensions. Mutable: `applyTrayLayout` switches them, after which the
+ * stage and the physics world must be rebuilt.
+ */
 export const TRAY = {
   /** Inner size of the tray floor (x, z). */
-  width: 26,
-  depth: 17.5,
+  width: LAYOUTS.landscape.width as number,
+  depth: LAYOUTS.landscape.depth as number,
   /** Height of the visible wooden rim. */
   rimHeight: 0.75,
   rimThickness: 0.55,
   /** Height of the invisible wall colliders (plus a ceiling) that keep dice in. */
   colliderHeight: 14,
-} as const;
+};
 
 /**
  * Square trampoline in its own square "stem" attached to the middle of the far (-z) wall,
  * which makes the tray T-shaped. The pad is tilted 45° (rising towards the back of the stem)
  * and shoots dice towards the centre of the tray.
  */
-const STEM_WIDTH = 12;
-/** Side of the 45° pad's footprint: depth and height of the ramp. */
-const STEM_DEPTH = 6 * Math.SQRT1_2;
 export const TRAMPOLINE = {
   /** Inner width of the stem = width of the pad. */
-  width: STEM_WIDTH,
-  /** Depth of the stem = footprint of the pad tilted by 45°. */
-  depth: STEM_DEPTH,
+  width: LAYOUTS.landscape.stemWidth as number,
+  /** Depth of the stem = footprint of the pad (6 units long) tilted by 45°. */
+  depth: 6 * Math.SQRT1_2,
   /** Upward speed given to a die touching the pad; the horizontal part is aimed at the tray centre. */
   launchSpeed: 28,
   /** Random offset (± units) of the aim point around the tray centre. */
   aimSpread: 3,
   /** Seconds before the same die can be launched again. */
   cooldown: 0.5,
-} as const;
+};
+
+/** Switches the tray dimensions to the given layout. */
+export function applyTrayLayout(layout: TrayLayout): void {
+  const l = LAYOUTS[layout];
+  TRAY.width = l.width;
+  TRAY.depth = l.depth;
+  TRAMPOLINE.width = l.stemWidth;
+}
 
 /** Height of the 45° pad above the floor at depth z (only meaningful inside the stem). */
 export function trampolineSurface(z: number): number {

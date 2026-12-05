@@ -149,7 +149,9 @@ export function createStage(renderer: WebGLRenderer): Stage {
   const scene = new Scene();
   const bg = new Color('#161a22');
   scene.background = bg;
-  scene.fog = new Fog(bg, 40, 80);
+  // Distances are set relative to the camera in resize() so the tray is never fogged out.
+  const fog = new Fog(bg, 40, 80);
+  scene.fog = fog;
 
   // Soft image-based lighting for glossy reflections on the dice.
   const pmrem = new PMREMGenerator(renderer);
@@ -166,16 +168,22 @@ export function createStage(renderer: WebGLRenderer): Stage {
   const sun = new DirectionalLight('#fff3e0', 2.2);
   sun.position.set(7, 18, 9);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  // Phones / tablets: a smaller shadow map is much cheaper and hardly visible at that size.
+  const coarse = window.matchMedia('(pointer: coarse)').matches;
+  sun.shadow.mapSize.set(coarse ? 1024 : 2048, coarse ? 1024 : 2048);
+  track(sun.shadow);
   sun.shadow.radius = 5;
   sun.shadow.blurSamples = 16;
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.025;
   const sc = sun.shadow.camera;
-  sc.left = -17;
-  sc.right = 17;
-  sc.top = 14;
-  sc.bottom = -14;
+  // Fit the shadow camera to the current tray layout.
+  const shadowX = TRAY.width / 2 + 4;
+  const shadowZ = TRAY.depth / 2 + TRAMPOLINE.depth / 2 + 3;
+  sc.left = -shadowX;
+  sc.right = shadowX;
+  sc.top = shadowZ;
+  sc.bottom = -shadowZ;
   sc.near = 1;
   sc.far = 50;
   scene.add(sun);
@@ -323,6 +331,8 @@ export function createStage(renderer: WebGLRenderer): Stage {
     camera.position.set(0, Math.sin(elev) * dist, Math.cos(elev) * dist - stemD / 2);
     camera.lookAt(0, 0, 0.3 - stemD / 2);
     camera.updateProjectionMatrix();
+    fog.near = dist + 5;
+    fog.far = dist + 45;
   };
   resize(1);
 

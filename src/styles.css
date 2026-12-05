@@ -685,9 +685,28 @@ button {
   .result-card {
     padding: 24px 16px 18px;
   }
+}
+
+@media (max-width: 600px), (max-height: 500px) {
+  /* Bottom-right is taken by the compositions panel: show the hint top-left, next to the buttons. */
   .hint {
+    top: max(16px, env(safe-area-inset-top));
+    bottom: auto;
+    left: max(16px, env(safe-area-inset-left));
+    transform: none;
+    max-width: min(calc(100vw - 32px - 116px), 280px);
+    border-radius: 14px;
     font-size: 13px;
+    line-height: 1.35;
+    white-space: normal;
   }
+  .compositions-panel .history-list {
+    max-height: 28vh;
+  }
+}
+
+button {
+  touch-action: manipulation;
 }
 
 @media (prefers-reduced-motion: reduce) {
