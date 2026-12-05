@@ -14,34 +14,39 @@ export const TRAY = {
   colliderHeight: 14,
 } as const;
 
-/** Triangular trampoline in the far right corner (x > 0, z < 0) that launches dice into the air. */
+/**
+ * Square trampoline in its own square "stem" attached to the middle of the far (-z) wall,
+ * which makes the tray T-shaped. The pad is tilted 45° (rising towards the back of the stem)
+ * and shoots dice towards the centre of the tray.
+ */
+const STEM_WIDTH = 12;
+/** Side of the 45° pad's footprint: depth and height of the ramp. */
+const STEM_DEPTH = 6 * Math.SQRT1_2;
 export const TRAMPOLINE = {
-  /** Length of both legs of the right-angled triangle (the legs run along the walls). */
-  size: 6,
-  /** Thickness of the pad. */
-  height: 0.12,
-  /** The pad is tilted: the corner touches the top of the tray rim, the far edge lies on the floor. */
-  rise: TRAY.rimHeight,
-  /** Upward speed given to a die touching the pad. */
-  launchSpeed: 32,
-  /** Horizontal speed towards the tray centre, so dice don't keep landing on the pad. */
-  kickSpeed: 5,
+  /** Inner width of the stem = width of the pad. */
+  width: STEM_WIDTH,
+  /** Depth of the stem = footprint of the pad tilted by 45°. */
+  depth: STEM_DEPTH,
+  /** Upward speed given to a die touching the pad; the horizontal part is aimed at the tray centre. */
+  launchSpeed: 28,
+  /** Random offset (± units) of the aim point around the tray centre. */
+  aimSpread: 3,
   /** Seconds before the same die can be launched again. */
   cooldown: 0.5,
 } as const;
 
-/** Height of the top surface of the (tilted) trampoline above the floor at plan position (x, z). */
-export function trampolineSurface(x: number, z: number): number {
-  const u = TRAY.width / 2 - x;
-  const v = z + TRAY.depth / 2;
-  return TRAMPOLINE.height + TRAMPOLINE.rise * Math.max(0, 1 - (u + v) / TRAMPOLINE.size);
+/** Height of the 45° pad above the floor at depth z (only meaningful inside the stem). */
+export function trampolineSurface(z: number): number {
+  return Math.max(0, -TRAY.depth / 2 - z);
 }
 
-/** True when plan position (x, z) is over the trampoline, shrunk by `margin`. */
+/** True when plan position (x, z) is inside the stem, shrunk by `margin`. */
 export function overTrampoline(x: number, z: number, margin = 0): boolean {
-  const u = TRAY.width / 2 - x; // distance from the right wall
-  const v = z + TRAY.depth / 2; // distance from the far wall
-  return u >= margin && v >= margin && u + v <= TRAMPOLINE.size - margin * 1.4;
+  return (
+    Math.abs(x) <= TRAMPOLINE.width / 2 - margin &&
+    z <= -TRAY.depth / 2 - margin &&
+    z >= -TRAY.depth / 2 - TRAMPOLINE.depth
+  );
 }
 
 export const CAMERA = {

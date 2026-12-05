@@ -543,7 +543,9 @@ export class DiceEngine {
       const b = d.body;
       const t = b.translation();
       // Safety net: a die that somehow left the tray is dropped back in.
-      if (t.y < -2 || Math.abs(t.x) > TRAY.width / 2 + 1 || Math.abs(t.z) > TRAY.depth / 2 + 1) {
+      const inStemZone = t.z < -TRAY.depth / 2 - 1 && Math.abs(t.x) < TRAMPOLINE.width / 2 + 1;
+      const outOfFar = t.z < -TRAY.depth / 2 - 1 && !(inStemZone && t.z > -TRAY.depth / 2 - TRAMPOLINE.depth - 1);
+      if (t.y < -2 || Math.abs(t.x) > TRAY.width / 2 + 1 || t.z > TRAY.depth / 2 + 1 || outOfFar) {
         b.setTranslation({ x: (Math.random() - 0.5) * 4, y: 4, z: (Math.random() - 0.5) * 3 }, true);
         b.setLinvel({ x: 0, y: -2, z: 0 }, true);
         d.restTime = 0;
@@ -551,7 +553,7 @@ export class DiceEngine {
         continue;
       }
       d.launchCd -= h;
-      if (d.launchCd <= 0 && overTrampoline(t.x, t.z, 0.2) && t.y < trampolineSurface(t.x, t.z) + 1.3) {
+      if (d.launchCd <= 0 && overTrampoline(t.x, t.z, 0.2) && t.y < trampolineSurface(t.z) + 1.3) {
         this.launchFromTrampoline(d);
         allAtRest = false;
         continue;
@@ -631,17 +633,17 @@ export class DiceEngine {
     d.nudges++;
   }
 
-  /** Shoots a die off the trampoline: up, slightly towards the tray centre, with a fresh spin. */
+  /** Shoots a die off the trampoline: high up, aimed (with some spread) at the centre of the tray. */
   private launchFromTrampoline(d: DieInstance): void {
     const b = d.body;
-    const dirX = -TRAY.width / 2 + 6 + (Math.random() - 0.5) * 4; // aim roughly at the centre
-    const dirZ = TRAY.depth / 2 - 6 + (Math.random() - 0.5) * 4;
-    const len = Math.hypot(dirX, dirZ) || 1;
-    const k = TRAMPOLINE.kickSpeed / len;
-    b.setLinvel(
-      { x: dirX * k, y: TRAMPOLINE.launchSpeed * (0.9 + Math.random() * 0.2), z: dirZ * k },
-      true,
-    );
+    const p = b.translation();
+    const vy = TRAMPOLINE.launchSpeed * (0.92 + Math.random() * 0.16);
+    // Ballistic flight time until the die is back at about floor height.
+    const g = -PHYSICS.gravity;
+    const flight = (vy + Math.sqrt(vy * vy - 2 * g * (0.6 - p.y))) / g;
+    const tx = (Math.random() - 0.5) * 2 * TRAMPOLINE.aimSpread;
+    const tz = (Math.random() - 0.5) * 2 * TRAMPOLINE.aimSpread;
+    b.setLinvel({ x: (tx - p.x) / flight, y: vy, z: (tz - p.z) / flight }, true);
     randomUnitVector(_v).multiplyScalar(MathUtils.randFloat(THROW.minSpin, THROW.maxSpin));
     b.setAngvel(_v, true);
     d.launchCd = TRAMPOLINE.cooldown;

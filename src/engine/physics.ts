@@ -1,6 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import type { Quaternion, Vector3 } from 'three';
-import { PHYSICS, TRAMPOLINE, trampolineSurface, TRAY } from './config';
+import { PHYSICS, TRAMPOLINE, TRAY } from './config';
 
 export type RigidBody = RAPIER.RigidBody;
 
@@ -55,7 +55,27 @@ export class Physics {
         ground,
       );
     wall(0, hd + t, hw + 2 * t, t);
-    wall(0, -hd - t, hw + 2 * t, t);
+    // Far wall with a gap for the trampoline stem.
+    const gap = TRAMPOLINE.width / 2;
+    const segHalf = (hw + 2 * t - gap) / 2;
+    wall(gap + segHalf, -hd - t, segHalf, t);
+    wall(-gap - segHalf, -hd - t, segHalf, t);
+    // Stem: floor, side walls, back wall and ceiling.
+    const sd = TRAMPOLINE.depth;
+    this.world.createCollider(
+      RAPIER.ColliderDesc.cuboid(gap + 2 * t, t, sd / 2 + t)
+        .setTranslation(0, -t, -hd - sd / 2 - t)
+        .setFriction(PHYSICS.floor.friction)
+        .setRestitution(PHYSICS.floor.restitution),
+      ground,
+    );
+    wall(gap + t, -hd - sd / 2 - t, t, sd / 2 + t);
+    wall(-gap - t, -hd - sd / 2 - t, t, sd / 2 + t);
+    wall(0, -hd - sd - t, gap + 2 * t, t);
+    this.world.createCollider(
+      RAPIER.ColliderDesc.cuboid(gap + 2 * t, t, sd / 2 + t).setTranslation(0, H + t, -hd - sd / 2 - t),
+      ground,
+    );
     wall(hw + t, 0, t, hd + 2 * t);
     wall(-hw - t, 0, t, hd + 2 * t);
     this.world.createCollider(
@@ -64,26 +84,18 @@ export class Physics {
     );
   }
 
-  /** Bouncy triangular pad in the far right corner (the actual launch is applied by the engine). */
+  /** Bouncy 45° wedge filling the stem (the actual launch is applied by the engine). */
   private createTrampoline() {
     const ground = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
-    const hw = TRAY.width / 2;
     const hd = TRAY.depth / 2;
-    const s = TRAMPOLINE.size;
-    const corners = [
-      [hw, -hd],
-      [hw - s, -hd],
-      [hw, -hd + s],
-    ];
+    const w = TRAMPOLINE.width / 2;
+    const d = TRAMPOLINE.depth;
     const pts: number[] = [];
-    for (const [x, z] of corners) pts.push(x, 0, z, x, trampolineSurface(x, z), z);
+    for (const x of [-w, w]) pts.push(x, 0, -hd, x, 0, -hd - d, x, d, -hd - d);
     const desc = RAPIER.ColliderDesc.convexHull(new Float32Array(pts));
     if (!desc) return;
     this.world.createCollider(
-      desc
-        .setFriction(0.3)
-        .setRestitution(1.1)
-        .setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Max),
+      desc.setFriction(0.3).setRestitution(1.1).setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Max),
       ground,
     );
   }

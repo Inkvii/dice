@@ -20,7 +20,7 @@ import {
 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { CAMERA, TRAMPOLINE, trampolineSurface, TRAY } from './config';
+import { CAMERA, TRAMPOLINE, TRAY } from './config';
 
 export interface Stage {
   scene: Scene;
@@ -94,6 +94,51 @@ function createWoodTexture(): CanvasTexture {
   return tex;
 }
 
+/** World-space size of one repeat of the pad pattern. */
+const PAD_TILE = { w: 4.6, h: 2.3 } as const;
+
+/**
+ * Seamless red rubber tile with the label repeated in two staggered, slightly rotated rows.
+ * `padW` / `padL` are the pad's world dimensions and set how often the tile repeats.
+ */
+function createPadTexture(label: string, padW: number, padL: number): CanvasTexture {
+  const w = 1024;
+  const h = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('2D canvas not available');
+  ctx.fillStyle = '#d6402f';
+  ctx.fillRect(0, 0, w, h);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `900 ${Math.round(h * 0.102)}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+  ctx.shadowColor = 'rgba(60,8,4,0.5)';
+  ctx.shadowBlur = 8;
+  ctx.shadowOffsetY = 5;
+  ctx.fillStyle = '#fff4e0';
+  // Two rows per tile, the second shifted by half a tile; copies at ±w / ±h keep the edges seamless.
+  for (const [cx, cy] of [
+    [w / 2, h * 0.25],
+    [0, h * 0.75],
+    [w, h * 0.75],
+  ]) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate((12 * Math.PI) / 180);
+    ctx.fillText(label, 0, 0);
+    ctx.restore();
+  }
+  const tex = new CanvasTexture(canvas);
+  tex.colorSpace = SRGBColorSpace;
+  tex.wrapS = RepeatWrapping;
+  tex.wrapT = RepeatWrapping;
+  tex.repeat.set(padW / PAD_TILE.w, padL / PAD_TILE.h);
+  tex.anisotropy = 8;
+  return tex;
+}
+
 export function createStage(renderer: WebGLRenderer): Stage {
   const disposables: { dispose(): void }[] = [];
   const track = <T extends { dispose(): void }>(d: T): T => {
@@ -159,6 +204,14 @@ export function createStage(renderer: WebGLRenderer): Stage {
   floor.receiveShadow = true;
   scene.add(floor);
 
+  const sw = TRAMPOLINE.width;
+  const sd = TRAMPOLINE.depth;
+  const stemFloor = new Mesh(floor.geometry.clone().scale(sw / TRAY.width, 1, sd / TRAY.depth), floor.material);
+  track(stemFloor.geometry);
+  stemFloor.position.set(0, -0.15, -TRAY.depth / 2 - sd / 2);
+  stemFloor.receiveShadow = true;
+  scene.add(stemFloor);
+
   const woodTex = track(createWoodTexture());
   const woodMat = track(
     new MeshStandardMaterial({ map: woodTex, color: '#ffffff', roughness: 0.38, metalness: 0.05 }),
@@ -169,11 +222,22 @@ export function createStage(renderer: WebGLRenderer): Stage {
   const bevel = 0.16;
   const longGeo = track(new RoundedBoxGeometry(TRAY.width + 2 * t, h, t, 4, bevel));
   const shortGeo = track(new RoundedBoxGeometry(t, h, TRAY.depth, 4, bevel));
+  const hw = TRAY.width / 2;
+  const hd = TRAY.depth / 2;
+  const segW = (hw - sw / 2) + t; // far-wall segment either side of the stem opening
+  const segGeo = track(new RoundedBoxGeometry(segW, h, t, 4, bevel));
+  const stemSideGeo = track(new RoundedBoxGeometry(t, h, sd + t, 4, bevel));
+  const stemBackGeo = track(new RoundedBoxGeometry(sw + 2 * t, h, t, 4, bevel));
+  const segX = sw / 2 + segW / 2 - t / 2 + t / 2; // inner end at the stem opening, outer end at the corner
   const rims: [RoundedBoxGeometry, number, number][] = [
-    [longGeo, 0, TRAY.depth / 2 + t / 2],
-    [longGeo, 0, -TRAY.depth / 2 - t / 2],
-    [shortGeo, TRAY.width / 2 + t / 2, 0],
-    [shortGeo, -TRAY.width / 2 - t / 2, 0],
+    [longGeo, 0, hd + t / 2],
+    [segGeo, segX, -hd - t / 2],
+    [segGeo, -segX, -hd - t / 2],
+    [shortGeo, hw + t / 2, 0],
+    [shortGeo, -hw - t / 2, 0],
+    [stemSideGeo, sw / 2 + t / 2, -hd - (sd - t) / 2 - t / 2 + t / 2 - t / 2],
+    [stemSideGeo, -sw / 2 - t / 2, -hd - (sd - t) / 2 - t / 2 + t / 2 - t / 2],
+    [stemBackGeo, 0, -hd - sd - t / 2],
   ];
   for (const [geo, x, z] of rims) {
     const rim = new Mesh(geo, woodMat);
@@ -208,60 +272,36 @@ export function createStage(renderer: WebGLRenderer): Stage {
     scene.add(m);
   }
 
-  // Trampoline: brass-framed red pad in the far right corner.
-  const hw = TRAY.width / 2;
-  const hd = TRAY.depth / 2;
-  const tri = (size: number, cx: number, cy: number, k: number) => {
-    // Shape coordinates are (x, -z); the corner (hw, -hd) maps to (hw, hd).
-    const pts: [number, number][] = [
-      [hw, hd],
-      [hw - size, hd],
-      [hw, hd - size],
-    ];
-    const m = [(pts[0][0] + pts[1][0] + pts[2][0]) / 3, (pts[0][1] + pts[1][1] + pts[2][1]) / 3];
-    const sh = new Shape();
-    pts.forEach(([x, y], i) => {
-      const px = m[0] + (x - m[0]) * k + cx;
-      const py = m[1] + (y - m[1]) * k + cy;
-      if (i === 0) sh.moveTo(px, py);
-      else sh.lineTo(px, py);
-    });
-    sh.closePath();
-    return sh;
-  };
-  // Bake the tilt into the vertices: `lift` adds the plane height; flat-bottom vertices stay on the floor.
-  const tilt = (geo: ExtrudeGeometry, base: number, flatBottom: boolean) => {
-    geo.rotateX(-Math.PI / 2);
-    const pos = geo.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i);
-      const z = pos.getZ(i);
-      const y = pos.getY(i);
-      const plane = trampolineSurface(x, z) - TRAMPOLINE.height;
-      const top = y > 1e-6;
-      pos.setY(i, flatBottom && !top ? 0 : y + plane + base);
-    }
-    geo.computeVertexNormals();
-    return geo;
-  };
-  const frameGeo = track(
-    tilt(
-      new ExtrudeGeometry(tri(TRAMPOLINE.size, 0, 0, 1), { depth: TRAMPOLINE.height, bevelEnabled: false }),
-      0,
-      true,
-    ),
-  );
-  const padGeo = track(
-    tilt(new ExtrudeGeometry(tri(TRAMPOLINE.size, 0, 0, 0.82), { depth: 0.04, bevelEnabled: false }), TRAMPOLINE.height, false),
-  );
-  const padMat = track(new MeshStandardMaterial({ color: '#d2402f', roughness: 0.35, metalness: 0.05, emissive: '#5a0f08' }));
-  for (const [geo, mat] of [
-    [frameGeo, brassMat],
-    [padGeo, padMat],
+  // Trampoline: a wooden 45° wedge filling the stem, topped by a brass-framed red square pad.
+  const wedgeShape = new Shape();
+  wedgeShape.moveTo(0, 0);
+  wedgeShape.lineTo(sd, 0);
+  wedgeShape.lineTo(sd, sd);
+  wedgeShape.closePath();
+  // Shape x -> world -z (depth into the stem), shape y -> world y, extrusion -> world x.
+  const wedgeGeo = track(new ExtrudeGeometry(wedgeShape, { depth: sw, bevelEnabled: false }));
+  wedgeGeo.rotateY(Math.PI / 2);
+  wedgeGeo.translate(-sw / 2, 0, -hd);
+  const wedge = new Mesh(wedgeGeo, woodMat);
+  wedge.castShadow = true;
+  wedge.receiveShadow = true;
+  scene.add(wedge);
+
+  const slope = Math.hypot(sd, sd);
+  const padTex = track(createPadTexture('BOUNCE WALL', sw - 0.5, slope - 0.5));
+  const padMat = track(new MeshStandardMaterial({ map: padTex, roughness: 0.35, metalness: 0.05, emissive: '#5a0f08' }));
+  const frameGeo = track(new BoxGeometry(sw + 0.1, 0.1, slope + 0.05));
+  const padGeo = track(new BoxGeometry(sw - 0.5, 0.1, slope - 0.5));
+  const nrm = Math.SQRT1_2; // surface normal (0, n, n)
+  for (const [geo, mat, off] of [
+    [frameGeo, brassMat, 0.05],
+    [padGeo, padMat, 0.1],
   ] as const) {
     const m = new Mesh(geo, mat);
-    m.receiveShadow = true;
+    m.rotation.x = Math.PI / 4;
+    m.position.set(0, sd / 2 + off * nrm, -hd - sd / 2 + off * nrm);
     m.castShadow = true;
+    m.receiveShadow = true;
     scene.add(m);
   }
 
@@ -275,10 +315,13 @@ export function createStage(renderer: WebGLRenderer): Stage {
     const hHalf = Math.atan(Math.tan(vHalf) * aspect);
     const halfW = (TRAY.width / 2 + TRAY.rimThickness) * CAMERA.margin;
     // Apparent half-height of the tray seen from the elevation angle, plus room for the hand above it.
-    const halfD = ((TRAY.depth / 2 + TRAY.rimThickness) * Math.sin(elev) + 1.2 * Math.cos(elev)) * CAMERA.margin;
+    const stemD = TRAMPOLINE.depth;
+    const halfD =
+      ((TRAY.depth / 2 + stemD / 2 + TRAY.rimThickness) * Math.sin(elev) + (1.2 + stemD / 2) * Math.cos(elev)) *
+      CAMERA.margin;
     const dist = Math.max(halfW / Math.tan(hHalf), halfD / Math.tan(vHalf)) + (TRAY.depth / 2) * Math.cos(elev);
-    camera.position.set(0, Math.sin(elev) * dist, Math.cos(elev) * dist);
-    camera.lookAt(0, 0, 0.3);
+    camera.position.set(0, Math.sin(elev) * dist, Math.cos(elev) * dist - stemD / 2);
+    camera.lookAt(0, 0, 0.3 - stemD / 2);
     camera.updateProjectionMatrix();
   };
   resize(1);
