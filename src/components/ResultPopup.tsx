@@ -9,9 +9,10 @@ interface ResultPopupProps {
   mode: RollMode;
   onRollAgain: () => void;
   onClose: () => void;
+  actionLabel?: string;
 }
 
-export function ResultPopup({ result, mode, onRollAgain, onClose }: ResultPopupProps) {
+export function ResultPopup({ result, mode, onRollAgain, onClose, actionLabel = 'Roll again' }: ResultPopupProps) {
   const pickedIndex = pickedDieIndex(result.dice, mode);
   const picked = pickedIndex >= 0 ? result.dice[pickedIndex] : null;
   const shownTotal = picked ? picked.value : result.total;
@@ -110,7 +111,7 @@ export function ResultPopup({ result, mode, onRollAgain, onClose }: ResultPopupP
 
         <div className="result-card__actions">
           <button ref={primaryRef} type="button" className="btn btn--primary" onClick={onRollAgain}>
-            Roll again
+            {actionLabel}
           </button>
         </div>
       </div>

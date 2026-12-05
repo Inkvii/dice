@@ -1,4 +1,6 @@
-import { useCallback, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { HistoryButton } from './components/HistoryButton';
+import { HistoryPanel } from './components/HistoryPanel';
 import { DiceCanvas } from './components/DiceCanvas';
 import { ResultPopup } from './components/ResultPopup';
 import { RollModeToggle } from './components/RollModeToggle';
@@ -16,6 +18,7 @@ import {
   type DiceConfig,
   type DieType,
   type GamePhase,
+  type HistoryEntry,
   type RollMode,
 } from './engine/types';
 
@@ -42,10 +45,24 @@ export default function App() {
   const [rollMode, setRollMode] = useState<RollMode>('classic');
   const effectiveMode: RollMode = isSingleType(config) ? rollMode : 'classic';
 
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [panel, setPanel] = useState<'settings' | 'history' | null>(null);
+  const settingsOpen = panel === 'settings';
+  const historyOpen = panel === 'history';
+
+  const [history, setHistory] = useState<HistoryEntry[]>([]);
+  const [viewed, setViewed] = useState<HistoryEntry | null>(null);
+  const recorded = useRef<typeof result>(null);
+  useEffect(() => {
+    if (!result || recorded.current === result) return;
+    recorded.current = result;
+    setHistory((h) => [...h, { id: h.length, result, mode: effectiveMode, timestamp: Date.now() }]);
+  }, [result, effectiveMode]);
+
   const settingsRef = useRef<HTMLDivElement>(null);
   const gearRef = useRef<HTMLButtonElement>(null);
   const panelId = useId();
+  const historyId = useId();
+  const historyRef = useRef<HTMLButtonElement>(null);
   const locked = phase !== 'idle';
 
   const closeSettings = useCallback((event: PointerEvent) => {
@@ -54,13 +71,13 @@ export default function App() {
     // panel and never picks up / throws the dice.
     event.stopPropagation();
     event.preventDefault();
-    setSettingsOpen(false);
+    setPanel(null);
   }, []);
-  useOnClickOutside([settingsRef], closeSettings, settingsOpen);
+  useOnClickOutside([settingsRef], closeSettings, panel !== null);
   useEscapeKey(() => {
-    setSettingsOpen(false);
-    gearRef.current?.focus();
-  }, settingsOpen && !result);
+    setPanel(null);
+    (historyOpen ? historyRef : gearRef).current?.focus();
+  }, panel !== null && !result && !viewed);
 
   const onChange = useCallback((type: DieType, delta: 1 | -1) => {
     setConfig((c) => adjustConfig(c, type, delta));
@@ -74,16 +91,35 @@ export default function App() {
 
       <div className="overlay">
         <div className="settings" ref={settingsRef}>
-          <SettingsButton
-            ref={gearRef}
-            open={settingsOpen}
-            controlsId={panelId}
-            onToggle={() => setSettingsOpen((o) => !o)}
-          />
-          <SettingsPanel id={panelId} open={settingsOpen} config={config}
-            locked={locked}
-            onChange={onChange}
-          />
+          <div className="settings-buttons">
+            <HistoryButton
+              ref={historyRef}
+              open={historyOpen}
+              controlsId={historyId}
+              onToggle={() => setPanel((p) => (p === 'history' ? null : 'history'))}
+            />
+            <SettingsButton
+              ref={gearRef}
+              open={settingsOpen}
+              controlsId={panelId}
+              onToggle={() => setPanel((p) => (p === 'settings' ? null : 'settings'))}
+            />
+          </div>
+          <div className="settings-panels">
+            <SettingsPanel id={panelId} open={settingsOpen} config={config}
+              locked={locked}
+              onChange={onChange}
+            />
+            <HistoryPanel
+              id={historyId}
+              open={historyOpen}
+              entries={history}
+              onSelect={(entry) => {
+                setPanel(null);
+                setViewed(entry);
+              }}
+            />
+          </div>
         </div>
 
         {isSingleType(config) && (
@@ -99,6 +135,15 @@ export default function App() {
         )}
       </div>
 
+      {viewed && !result && (
+        <ResultPopup
+          result={viewed.result}
+          mode={viewed.mode}
+          actionLabel="Close"
+          onRollAgain={() => setViewed(null)}
+          onClose={() => setViewed(null)}
+        />
+      )}
       {result && <ResultPopup result={result} mode={effectiveMode} onRollAgain={resetToHand} onClose={resetToHand} />}
     </div>
   );

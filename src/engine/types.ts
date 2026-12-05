@@ -93,3 +93,12 @@ export function pickedDieIndex(dice: readonly DieResult[], mode: RollMode): numb
   }
   return best;
 }
+
+/** One throw remembered for the current session (in memory only). */
+export interface HistoryEntry {
+  id: number;
+  result: RollResult;
+  mode: RollMode;
+  /** Epoch milliseconds of the roll. */
+  timestamp: number;
+}
