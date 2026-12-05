@@ -56,3 +56,22 @@ export type GamePhase = 'idle' | 'shaking' | 'rolling' | 'settled';
 export function countDice(config: DiceConfig): number {
   return DIE_TYPES.reduce((sum, t) => sum + config[t], 0);
 }
+
+export type RollMode = 'advantage' | 'classic' | 'disadvantage';
+
+export const ROLL_MODES: readonly RollMode[] = ['advantage', 'classic', 'disadvantage'];
+
+/** Advantage / disadvantage only applies when a single die type is in play. */
+export function isSingleType(config: DiceConfig): boolean {
+  return DIE_TYPES.filter((t) => config[t] > 0).length === 1;
+}
+
+/** Index of the die that counts under the mode (-1 for classic: all dice count). */
+export function pickedDieIndex(dice: readonly DieResult[], mode: RollMode): number {
+  if (mode === 'classic' || dice.length === 0) return -1;
+  let best = 0;
+  for (let i = 1; i < dice.length; i++) {
+    if (mode === 'advantage' ? dice[i].value > dice[best].value : dice[i].value < dice[best].value) best = i;
+  }
+  return best;
+}

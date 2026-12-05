@@ -250,6 +250,55 @@ button {
   font-weight: 600;
 }
 
+.mode-toggle {
+  position: absolute;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  right: max(16px, env(safe-area-inset-right));
+  pointer-events: auto;
+}
+
+.mode-group {
+  display: flex;
+  backdrop-filter: blur(12px);
+  background-color: rgba(20, 20, 28, 0.55);
+  padding: 3px;
+  gap: 3px;
+  border-radius: 12px;
+  border: 1px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.mode-group__btn {
+  flex: 1;
+  padding: 7px 4px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-transform: capitalize;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.mode-group__btn:hover:not(:disabled):not(.mode-group__btn--active) {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.mode-group__btn--active {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.mode-group__btn:disabled:not(.mode-group__btn--active) {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.result-row--dropped {
+  opacity: 0.4;
+  text-decoration: line-through;
+}
+
 .settings-panel__note {
   margin: 10px 0 0;
   font-size: 12.5px;

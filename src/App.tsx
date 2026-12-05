@@ -1,6 +1,7 @@
 import { useCallback, useId, useRef, useState } from 'react';
 import { DiceCanvas } from './components/DiceCanvas';
 import { ResultPopup } from './components/ResultPopup';
+import { RollModeToggle } from './components/RollModeToggle';
 import { SettingsButton } from './components/SettingsButton';
 import { SettingsPanel } from './components/SettingsPanel';
 import { useDiceEngine } from './hooks/useDiceEngine';
@@ -9,11 +10,13 @@ import { useOnClickOutside } from './hooks/useOnClickOutside';
 import {
   countDice,
   DEFAULT_DICE_CONFIG,
+  isSingleType,
   MAX_DICE_PER_TYPE,
   MAX_DICE_TOTAL,
   type DiceConfig,
   type DieType,
   type GamePhase,
+  type RollMode,
 } from './engine/types';
 
 const HINTS: Record<GamePhase, string> = {
@@ -35,6 +38,9 @@ export default function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [config, setConfig] = useState<DiceConfig>(() => ({ ...DEFAULT_DICE_CONFIG }));
   const { phase, result, ready, error, resetToHand } = useDiceEngine(canvasRef, config);
+
+  const [rollMode, setRollMode] = useState<RollMode>('classic');
+  const effectiveMode: RollMode = isSingleType(config) ? rollMode : 'classic';
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const settingsRef = useRef<HTMLDivElement>(null);
@@ -74,8 +80,17 @@ export default function App() {
             controlsId={panelId}
             onToggle={() => setSettingsOpen((o) => !o)}
           />
-          <SettingsPanel id={panelId} open={settingsOpen} config={config} locked={locked} onChange={onChange} />
+          <SettingsPanel id={panelId} open={settingsOpen} config={config}
+            locked={locked}
+            onChange={onChange}
+          />
         </div>
+
+        {isSingleType(config) && (
+          <div className="mode-toggle">
+            <RollModeToggle mode={effectiveMode} locked={locked} onChange={setRollMode} />
+          </div>
+        )}
 
         {hint && (
           <p className={`hint hint--${phase}`} aria-live="polite">
@@ -84,7 +99,7 @@ export default function App() {
         )}
       </div>
 
-      {result && <ResultPopup result={result} onRollAgain={resetToHand} onClose={resetToHand} />}
+      {result && <ResultPopup result={result} mode={effectiveMode} onRollAgain={resetToHand} onClose={resetToHand} />}
     </div>
   );
 }

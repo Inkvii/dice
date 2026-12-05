@@ -2,18 +2,22 @@ import { useEffect, useMemo, useRef, type CSSProperties, type KeyboardEvent } fr
 import { DieChip } from './DieChip';
 import { useCountUp } from '../hooks/useCountUp';
 import { useEscapeKey } from '../hooks/useEscapeKey';
-import { DIE_SIDES, DIE_TYPES, type RollResult } from '../engine/types';
+import { DIE_SIDES, DIE_TYPES, pickedDieIndex, type RollMode, type RollResult } from '../engine/types';
 
 interface ResultPopupProps {
   result: RollResult;
+  mode: RollMode;
   onRollAgain: () => void;
   onClose: () => void;
 }
 
-export function ResultPopup({ result, onRollAgain, onClose }: ResultPopupProps) {
+export function ResultPopup({ result, mode, onRollAgain, onClose }: ResultPopupProps) {
+  const pickedIndex = pickedDieIndex(result.dice, mode);
+  const picked = pickedIndex >= 0 ? result.dice[pickedIndex] : null;
+  const shownTotal = picked ? picked.value : result.total;
   const primaryRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
-  const total = useCountUp(result.total);
+  const total = useCountUp(shownTotal);
 
   // Sort by die type (d4 → d20), then by id for a stable order.
   const rows = useMemo(
@@ -76,12 +80,12 @@ export function ResultPopup({ result, onRollAgain, onClose }: ResultPopupProps) 
         </button>
 
         <h2 id="result-title" className="result-card__eyebrow">
-          Total
+          {mode === 'classic' ? 'Total' : mode === 'advantage' ? 'Advantage' : 'Disadvantage'}
         </h2>
         <div className="result-card__total" aria-hidden="true">
           {total}
         </div>
-        <span className="visually-hidden">{result.total}</span>
+        <span className="visually-hidden">{shownTotal}</span>
         <p id="result-summary" className="result-card__summary">
           {summary}
         </p>
@@ -90,7 +94,8 @@ export function ResultPopup({ result, onRollAgain, onClose }: ResultPopupProps) 
           {rows.map((die, index) => {
             const max = die.value === DIE_SIDES[die.type];
             const min = die.value === 1;
-            const cls = max ? ' result-row--max' : min ? ' result-row--min' : '';
+            const dropped = picked !== null && die.id !== picked.id;
+            const cls = dropped ? ' result-row--dropped' : max ? ' result-row--max' : min ? ' result-row--min' : '';
             return (
               <li key={die.id} className={`result-row${cls}`} style={{ '--i': Math.min(index, 12) } as CSSProperties}>
                 <DieChip type={die.type} size={26} />
