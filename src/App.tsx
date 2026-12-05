@@ -52,7 +52,8 @@ export default function App() {
   const { phase, result, ready, error, resetToHand } = useDiceEngine(canvasRef, config, styles);
 
   const [rollMode, setRollMode] = useState<RollMode>('classic');
-  const effectiveMode: RollMode = isSingleType(config) ? rollMode : 'classic';
+  const canChooseMode = isSingleType(config) && countDice(config) > 1;
+  const effectiveMode: RollMode = canChooseMode ? rollMode : 'classic';
 
   const [panel, setPanel] = useState<'settings' | 'history' | null>(null);
   const settingsOpen = panel === 'settings';
@@ -142,7 +143,7 @@ export default function App() {
         </div>
 
         <div className="bottom-right">
-          {isSingleType(config) && (
+          {canChooseMode && (
             <div className="mode-toggle">
               <RollModeToggle mode={effectiveMode} locked={locked} onChange={setRollMode} />
             </div>
