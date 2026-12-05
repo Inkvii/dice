@@ -19,6 +19,24 @@ export const DIE_COLORS: Readonly<Record<DieType, string>> = {
   d20: '#dd7a12',
 };
 
+/** Pastel body colour per die type: light enough to feel soft, dark enough for white numerals. */
+export const SURFACE_COLORS: Readonly<Record<DieType, string>> = {
+  d4: '#429887',
+  d6: '#d0505c',
+  d8: '#4e7dd4',
+  d12: '#8f64cc',
+  d20: '#dd8c37',
+};
+
+/** Surface variants: classic body, or the body with its edges recoloured. */
+export type DieVariant = 'classic' | 'min' | 'max';
+
+/** Edge look for the min / max variants. `color` paints the edges, `glow` is the slight emissive tint. */
+export const EDGE_STYLES = {
+  min: { color: '#6e0820', glow: '#a00d2c', glowIntensity: 0.35 },
+  max: { color: '#ffc21a', glow: '#ffb400', glowIntensity: 0.5 },
+} as const;
+
 /** Number of dice per type. */
 export type DiceConfig = Record<DieType, number>;
 

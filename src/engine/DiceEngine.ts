@@ -1,7 +1,6 @@
 import {
   ACESFilmicToneMapping,
   BufferGeometry,
-  Color,
   Euler,
   MathUtils,
   Mesh,
@@ -23,7 +22,6 @@ import { initRapier, Physics, type RigidBody } from './physics';
 import { createStage, type Stage } from './scene';
 import {
   DEFAULT_DICE_CONFIG,
-  DIE_COLORS,
   DIE_TYPES,
   type DiceConfig,
   type DieResult,
@@ -61,21 +59,12 @@ interface DieInstance {
   value: number;
   /** 0..1 spawn animation. */
   appear: number;
-  glow: Color;
 }
 
-const GOLD = '#ffa800';
-const RED = '#ff1030';
-const BASE_ROUGHNESS = 0.32;
-/** Seconds before the result opens when a die turns to glass. */
-const GLASS_HOLD = 1.7;
-
-/** Smooth 0..1 envelope of the glass effect: quick fade in, hold, slow fade out. */
-function glassEnvelope(t: number): number {
-  const fadeIn = MathUtils.smoothstep(t, 0, 0.25);
-  const fadeOut = 1 - MathUtils.smoothstep(t, 1.5, 3.2);
-  return fadeIn * fadeOut;
-}
+/** Seconds the min / max edge colour takes to fade in. */
+const EDGE_FADE = 0.4;
+/** Seconds before the result opens when a die glows. */
+const GLOW_HOLD = 1.7;
 
 /** Max |x| / |z| of a held die's centre so it is released inside the walls. */
 const DIE_LIMIT_X = TRAY.width / 2 - 1.15;
@@ -161,7 +150,7 @@ export class DiceEngine {
   // Roll state.
   private rollTime = 0;
   private highlightTime = -1;
-  /** Seconds the highlight plays before rollComplete (longer when a die turns to glass). */
+  /** Seconds the highlight plays before rollComplete (longer when a die glows). */
   private highlightDuration: number = REST.highlightTime;
   private lastResult: RollResult | null = null;
 
@@ -264,9 +253,7 @@ export class DiceEngine {
         this.physics.setKinematic(d.body);
         d.body.setLinvel({ x: 0, y: 0, z: 0 }, false);
         d.body.setAngvel({ x: 0, y: 0, z: 0 }, false);
-        this.resetGlass(d);
-        d.glow.setRGB(0, 0, 0);
-        d.mesh.material.emissiveIntensity = 0;
+        this.factory?.setVariant(d.mesh, d.type, 'classic');
         d.mesh.scale.setScalar(1);
         d.restTime = 0;
         d.nudges = 0;
@@ -278,21 +265,10 @@ export class DiceEngine {
   // ---------------------------------------------------------------------------
   // Dice management
 
-  private resetGlass(d: DieInstance): void {
-    const m = d.mesh.material;
-    m.transmission = 0;
-    m.roughness = BASE_ROUGHNESS;
-    m.thickness = 0;
-    m.clearcoat = 0.7;
-    m.clearcoatRoughness = 0.18;
-    m.specularIntensity = 1;
-    m.color.setScalar(1);
-  }
-
   private disposeDice(): void {
     for (const d of this.dice) {
       this.stage?.scene.remove(d.mesh);
-      d.mesh.material.dispose();
+      this.factory?.disposeMesh(d.mesh);
       this.physics?.removeBody(d.body);
     }
     this.dice = [];
@@ -343,7 +319,6 @@ export class DiceEngine {
         nudges: 0,
         value: 0,
         appear: 0,
-        glow: new Color(0, 0, 0),
       });
     });
   }
@@ -680,20 +655,11 @@ export class DiceEngine {
       );
     }
     for (const d of this.dice) {
-      // Natural max glows gold, a 1 glows red, everything else glows softly in its own colour.
-      if (d.value === d.def.sides) {
-        d.glow.set(GOLD);
-      } else if (d.value === 1) {
-        d.glow.set(RED);
-      } else d.glow.set(DIE_COLORS[d.type]).multiplyScalar(0.45);
-      d.mesh.material.emissive.copy(d.glow);
-      const m = d.mesh.material;
-      m.ior = 1.45;
-      m.attenuationColor.copy(d.glow);
-      m.attenuationDistance = 1.2;
+      const variant = d.value === d.def.sides ? 'max' : d.value === 1 ? 'min' : 'classic';
+      this.factory?.setVariant(d.mesh, d.type, variant);
     }
     this.highlightDuration = this.dice.some((d) => d.value === d.def.sides || d.value === 1)
-      ? GLASS_HOLD
+      ? GLOW_HOLD
       : REST.highlightTime;
     // Dice are at rest: play the highlight, rollComplete is emitted when it ends.
     this.highlightTime = 0;
@@ -706,27 +672,11 @@ export class DiceEngine {
     const x = Math.min(1, this.highlightTime / REST.highlightTime);
     // Quick pulse up, then settle on a subtle steady glow.
     const pulse = Math.sin(Math.PI * Math.min(1, x * 1.6));
-    const pop = 1 + pulse * 0.06;
+    // Min / max edges fade in over EDGE_FADE seconds.
+    const fade = Math.min(1, this.highlightTime / EDGE_FADE);
     for (const d of this.dice) {
-      const special = d.value === d.def.sides || d.value === 1;
-      const m = d.mesh.material;
-      if (special) {
-        // Momentarily turn into tinted glass that shines from within.
-        const g = glassEnvelope(this.highlightTime);
-        const breathe = 0.5 + 0.5 * Math.sin(this.highlightTime * 4);
-        m.transmission = g * 0.95;
-        m.thickness = g * 1.6;
-        m.roughness = MathUtils.lerp(BASE_ROUGHNESS, 0.03, g);
-        m.clearcoat = MathUtils.lerp(0.7, 1, g);
-        m.clearcoatRoughness = MathUtils.lerp(0.18, 0.02, g);
-        m.specularIntensity = MathUtils.lerp(1, 1.5, g);
-        m.color.setScalar(MathUtils.lerp(1, 0.35, g)); // darker body so the glow dominates
-        m.emissiveIntensity = g * (3 + breathe * 0.7) + (1 - g) * 0.12;
-        d.mesh.scale.setScalar(1 + pulse * 0.06);
-      } else {
-        m.emissiveIntensity = 0.1 + pulse * 0.35;
-        d.mesh.scale.setScalar(pop);
-      }
+      d.mesh.scale.setScalar(1 + pulse * 0.06);
+      this.factory?.setEdgeBlend(d.mesh, fade);
     }
     if (prev < this.highlightDuration && this.highlightTime >= this.highlightDuration && this.lastResult) {
       this.emit('rollComplete', this.lastResult);

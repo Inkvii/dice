@@ -3,7 +3,9 @@ import type { DieDefinition } from './definitions';
 import type { AtlasLayout, FaceLayout } from './geometry';
 
 const FONT_STACK = '"Arial Rounded MT Bold", "Varela Round", "Nunito", ui-rounded, "Segoe UI", system-ui, sans-serif';
-const NUMERAL_COLOR = '#fbf6ea';
+const NUMERAL_COLOR = '#ffffff';
+/** Width of the recoloured border inside each face, as a fraction of the face inradius. */
+const EDGE_BORDER = 0.08;
 
 function shade(hex: string, amount: number): string {
   const c = new Color(hex);
@@ -101,6 +103,7 @@ export function createDieTexture(def: DieDefinition, atlas: AtlasLayout, color: 
     ctx.fillStyle = grad;
     ctx.fill();
 
+
     if (def.readMode === 'vertex') {
       // d4: one number near each corner, pointing towards that corner.
       const size = f.inradiusPx * 0.62;
@@ -127,44 +130,31 @@ export function createDieTexture(def: DieDefinition, atlas: AtlasLayout, color: 
 }
 
 /**
- * Emissive mask for the glowing state: bright face centres that fall off
- * towards the edges (bevels / gaps stay a dim shade of the glow colour) and dark numerals, so the
- * numbers stay readable while the die glows.
+ * Transparent overlay holding only the edges (bevels, gaps and a thin rim
+ * inside each face) in `edgeColor`. Face interiors stay fully transparent.
  */
-export function createGlowMask(def: DieDefinition, atlas: AtlasLayout): CanvasTexture {
+export function createEdgeTexture(def: DieDefinition, atlas: AtlasLayout, edgeColor: string): CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = atlas.width;
   canvas.height = atlas.height;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('2D canvas not available');
 
-  ctx.fillStyle = '#5a5a5a';
+  ctx.fillStyle = edgeColor;
   ctx.fillRect(0, 0, atlas.width, atlas.height);
 
-  def.faces.forEach((face, fi) => {
+  def.faces.forEach((_face, fi) => {
     const f = atlas.faces[fi];
-    const grad = ctx.createRadialGradient(f.cx, f.cy, 0, f.cx, f.cy, f.inradiusPx * 1.35);
-    grad.addColorStop(0, '#fff');
-    grad.addColorStop(0.55, '#d0d0d0');
-    grad.addColorStop(1, '#6a6a6a');
+    ctx.save();
     tracePolygon(ctx, f);
-    ctx.fillStyle = grad;
-    ctx.fill();
-
-    if (def.readMode === 'vertex') {
-      const size = f.inradiusPx * 0.62;
-      face.vertexIndices.forEach((vi, k) => {
-        const c = f.corners[k];
-        const angle = Math.atan2(c.x, c.y);
-        drawNumeral(ctx, String(def.vertexValues[vi]), f.cx + c.x * 0.5 * f.scale, f.cy - c.y * 0.5 * f.scale, size, angle, size, '#000', false);
-      });
-    } else {
-      const sides = face.vertexIndices.length;
-      const factor = sides === 3 ? 1.05 : sides === 4 ? 1.05 : 0.95;
-      const size = f.inradiusPx * factor;
-      const offsetY = sides === 3 ? f.inradiusPx * 0.08 : 0;
-      drawNumeral(ctx, String(face.value), f.cx, f.cy - offsetY, size, 0, f.inradiusPx * 1.45, '#000', false);
-    }
+    ctx.clip();
+    ctx.clearRect(0, 0, atlas.width, atlas.height);
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = edgeColor;
+    ctx.lineWidth = f.inradiusPx * EDGE_BORDER * 2;
+    tracePolygon(ctx, f);
+    ctx.stroke();
+    ctx.restore();
   });
 
   const texture = new CanvasTexture(canvas);
