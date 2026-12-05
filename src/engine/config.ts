@@ -54,7 +54,7 @@ export const CAMERA = {
   /** Elevation of the camera above the horizon, in degrees (looks down at ~60°). */
   elevationDeg: 60,
   /** Extra space around the tray when fitting the camera. */
-  margin: 1.12,
+  margin: 0.93,
 } as const;
 
 export const HAND = {
