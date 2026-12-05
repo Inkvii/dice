@@ -18,9 +18,10 @@ interface SettingsPanelProps {
   locked: boolean;
   onChange: (type: DieType, delta: 1 | -1) => void;
   onSave: (name: string) => void;
+  onCustomize: (type: DieType) => void;
 }
 
-export function SettingsPanel({ ref, id, open, config, locked, onChange, onSave }: SettingsPanelProps) {
+export function SettingsPanel({ ref, id, open, config, locked, onChange, onSave, onCustomize }: SettingsPanelProps) {
   const total = countDice(config);
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState('');
@@ -59,6 +60,20 @@ export function SettingsPanel({ ref, id, open, config, locked, onChange, onSave 
             <li key={type} className="settings-row">
               <DieChip type={type} />
               <span className="settings-row__label">{type}</span>
+              <button
+                type="button"
+                className="stepper__btn settings-row__style"
+                aria-label={`Customize ${type} colours`}
+                disabled={locked}
+                onClick={() => onCustomize(type)}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path
+                    fill="currentColor"
+                    d="M12 3a9 9 0 0 0 0 18c1.1 0 1.8-.9 1.8-1.8 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-1 .8-1.8 1.8-1.8H16a5 5 0 0 0 5-5c0-3.9-4-7-9-7zM6.5 12a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3-4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm5 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3 4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z"
+                  />
+                </svg>
+              </button>
               <div className="stepper">
                 <button
                   type="button"

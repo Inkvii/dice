@@ -763,3 +763,74 @@ button {
   color: var(--text-dim);
   font-variant-numeric: tabular-nums;
 }
+
+/* ---------- Die style modal ---------- */
+
+.settings-row__style {
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+
+.style-modal {
+  width: min(360px, 100%);
+}
+
+.style-modal__title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 650;
+  text-transform: lowercase;
+}
+
+.style-modal__note {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+
+.die-preview {
+  display: block;
+  width: 100%;
+  height: 200px;
+  margin: 8px 0;
+}
+
+.style-modal__fields {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.style-modal__color {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.style-modal__color input {
+  width: 100%;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--glass-border);
+  border-radius: 10px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.style-modal__finish {
+  margin-top: 14px;
+}
+
+.style-modal__actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.style-modal__spacer {
+  flex: 1;
+}

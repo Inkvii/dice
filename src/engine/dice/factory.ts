@@ -1,14 +1,30 @@
 import { BufferGeometry, CanvasTexture, Mesh, MeshPhysicalMaterial } from 'three';
-import { EDGE_STYLES, SURFACE_COLORS, type DieType, type DieVariant } from '../types';
+import {
+  defaultStyles,
+  EDGE_STYLES,
+  sameStyle,
+  type DiceStyles,
+  type DieFinish,
+  type DieType,
+  type DieVariant,
+} from '../types';
 import { getDieDefinition, type DieDefinition } from './definitions';
-import { buildDieGeometry } from './geometry';
+import { buildDieGeometry, type AtlasLayout } from './geometry';
 import { createDieTexture, createEdgeTexture } from './textures';
 
 type EdgeVariant = Exclude<DieVariant, 'classic'>;
 type DieMesh = Mesh<BufferGeometry, MeshPhysicalMaterial>;
 
+/** Physical material parameters per finish. */
+export const FINISH_SURFACE: Record<DieFinish, { roughness: number; metalness: number; clearcoat: number; clearcoatRoughness: number }> = {
+  matte: { roughness: 0.85, metalness: 0, clearcoat: 0, clearcoatRoughness: 0.5 },
+  glossy: { roughness: 0.32, metalness: 0, clearcoat: 0.7, clearcoatRoughness: 0.18 },
+  metallic: { roughness: 0.3, metalness: 0.65, clearcoat: 0.3, clearcoatRoughness: 0.25 },
+};
+
 interface DieAssets {
   def: DieDefinition;
+  atlas: AtlasLayout;
   geometry: BufferGeometry;
   texture: CanvasTexture;
   edgeTextures: Record<EdgeVariant, CanvasTexture>;
@@ -22,10 +38,25 @@ interface DieAssets {
 export class DiceFactory {
   private assets = new Map<DieType, DieAssets>();
   private anisotropy: number;
+  private styles: DiceStyles = defaultStyles();
   private glowIntensity = new WeakMap<object, number>();
 
   constructor(anisotropy: number) {
     this.anisotropy = anisotropy;
+  }
+
+  /**
+   * Switches to new styles. Cached textures of changed types are rebuilt;
+   * meshes created earlier keep their old look, so recreate them afterwards.
+   */
+  setStyles(styles: DiceStyles): void {
+    for (const [type, a] of this.assets) {
+      if (sameStyle(this.styles[type], styles[type])) continue;
+      a.texture.dispose();
+      a.texture = createDieTexture(a.def, a.atlas, styles[type]);
+      a.texture.anisotropy = this.anisotropy;
+    }
+    this.styles = styles;
   }
 
   getAssets(type: DieType): DieAssets {
@@ -33,14 +64,14 @@ export class DiceFactory {
     if (!a) {
       const def = getDieDefinition(type);
       const { geometry, hullPoints, atlas } = buildDieGeometry(def);
-      const texture = createDieTexture(def, atlas, SURFACE_COLORS[type]);
+      const texture = createDieTexture(def, atlas, this.styles[type]);
       const edgeTextures: Record<EdgeVariant, CanvasTexture> = {
         min: createEdgeTexture(def, atlas, EDGE_STYLES.min.color),
         max: createEdgeTexture(def, atlas, EDGE_STYLES.max.color),
       };
       texture.anisotropy = this.anisotropy;
       for (const t of Object.values(edgeTextures)) t.anisotropy = this.anisotropy;
-      a = { def, geometry, texture, edgeTextures, hullPoints };
+      a = { def, atlas, geometry, texture, edgeTextures, hullPoints };
       this.assets.set(type, a);
     }
     return a;
@@ -49,12 +80,7 @@ export class DiceFactory {
   /** Creates a die mesh with a hidden child overlay that paints the min / max edges. */
   createMesh(type: DieType): DieMesh {
     const { geometry, texture } = this.getAssets(type);
-    const surface = {
-      roughness: 0.32,
-      metalness: 0,
-      clearcoat: 0.7,
-      clearcoatRoughness: 0.18,
-    };
+    const surface = FINISH_SURFACE[this.styles[type].finish];
     const mesh = new Mesh(geometry, new MeshPhysicalMaterial({ ...surface, map: texture }));
     mesh.castShadow = true;
     mesh.receiveShadow = true;

@@ -108,6 +108,7 @@ export interface Composition {
   id: string;
   name: string;
   config: DiceConfig;
+  styles: DiceStyles;
 }
 
 /** Compact text like "2d6 + 1d20" for a configuration. */
@@ -115,4 +116,56 @@ export function describeConfig(config: DiceConfig): string {
   return DIE_TYPES.filter((t) => config[t] > 0)
     .map((t) => `${config[t]}${t}`)
     .join(' + ');
+}
+
+/** Material finish of a die. */
+export type DieFinish = 'matte' | 'glossy' | 'metallic';
+
+export const DIE_FINISHES: readonly DieFinish[] = ['matte', 'glossy', 'metallic'];
+
+/** Look shared by every die of one type. */
+export interface DieStyle {
+  /** Colour of the flat faces. */
+  face: string;
+  /** Colour of the bevels and the thin rim around each face. */
+  edge: string;
+  /** Colour of the numerals. */
+  number: string;
+  finish: DieFinish;
+}
+
+export type DiceStyles = Record<DieType, DieStyle>;
+
+export function defaultStyle(type: DieType): DieStyle {
+  return { face: SURFACE_COLORS[type], edge: SURFACE_COLORS[type], number: '#ffffff', finish: 'glossy' };
+}
+
+export function defaultStyles(): DiceStyles {
+  return Object.fromEntries(DIE_TYPES.map((t) => [t, defaultStyle(t)])) as DiceStyles;
+}
+
+export function sameStyle(a: DieStyle, b: DieStyle): boolean {
+  return a.face === b.face && a.edge === b.edge && a.number === b.number && a.finish === b.finish;
+}
+
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+
+/** Reads styles from untrusted data (local storage); anything invalid falls back to the default. */
+export function parseStyles(value: unknown): DiceStyles {
+  const result = defaultStyles();
+  if (typeof value !== 'object' || value === null) return result;
+  for (const type of DIE_TYPES) {
+    const raw = (value as Record<string, unknown>)[type];
+    if (typeof raw !== 'object' || raw === null) continue;
+    const r = raw as Record<string, unknown>;
+    const color = (v: unknown, fallback: string) => (typeof v === 'string' && HEX_COLOR.test(v) ? v : fallback);
+    const base = result[type];
+    result[type] = {
+      face: color(r.face, base.face),
+      edge: color(r.edge, base.edge),
+      number: color(r.number, base.number),
+      finish: DIE_FINISHES.find((f) => f === r.finish) ?? base.finish,
+    };
+  }
+  return result;
 }

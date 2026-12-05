@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { HistoryButton } from './components/HistoryButton';
 import { HistoryPanel } from './components/HistoryPanel';
 import { CompositionsPanel } from './components/CompositionsPanel';
+import { DieStyleModal } from './components/DieStyleModal';
 import { DiceCanvas } from './components/DiceCanvas';
 import { ResultPopup } from './components/ResultPopup';
 import { RollModeToggle } from './components/RollModeToggle';
@@ -14,10 +15,13 @@ import { useOnClickOutside } from './hooks/useOnClickOutside';
 import {
   countDice,
   DEFAULT_DICE_CONFIG,
+  defaultStyles,
   isSingleType,
   MAX_DICE_PER_TYPE,
   MAX_DICE_TOTAL,
   type DiceConfig,
+  type DiceStyles,
+  type DieStyle,
   type Composition,
   type DieType,
   type GamePhase,
@@ -43,7 +47,9 @@ function adjustConfig(config: DiceConfig, type: DieType, delta: 1 | -1): DiceCon
 export default function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [config, setConfig] = useState<DiceConfig>(() => ({ ...DEFAULT_DICE_CONFIG }));
-  const { phase, result, ready, error, resetToHand } = useDiceEngine(canvasRef, config);
+  const [styles, setStyles] = useState<DiceStyles>(defaultStyles);
+  const [styleTarget, setStyleTarget] = useState<DieType | null>(null);
+  const { phase, result, ready, error, resetToHand } = useDiceEngine(canvasRef, config, styles);
 
   const [rollMode, setRollMode] = useState<RollMode>('classic');
   const effectiveMode: RollMode = isSingleType(config) ? rollMode : 'classic';
@@ -79,17 +85,20 @@ export default function App() {
     event.preventDefault();
     setPanel(null);
   }, []);
-  useOnClickOutside([settingsRef, compositionsRef], closeSettings, panel !== null);
+  useOnClickOutside([settingsRef, compositionsRef], closeSettings, panel !== null && !styleTarget);
   useEscapeKey(() => {
     setPanel(null);
     (historyOpen ? historyRef : gearRef).current?.focus();
-  }, panel !== null && !result && !viewed);
+  }, panel !== null && !result && !viewed && !styleTarget);
 
   const onChange = useCallback((type: DieType, delta: 1 | -1) => {
     setConfig((c) => adjustConfig(c, type, delta));
   }, []);
 
-  const applyComposition = useCallback((c: Composition) => setConfig({ ...c.config }), []);
+  const applyComposition = useCallback((c: Composition) => {
+    setConfig({ ...c.config });
+    setStyles(c.styles);
+  }, []);
 
   const hint = !ready ? (error ? `Could not start: ${error}` : 'Loading physics…') : HINTS[phase];
 
@@ -117,7 +126,8 @@ export default function App() {
             <SettingsPanel id={panelId} open={settingsOpen} config={config}
               locked={locked}
               onChange={onChange}
-              onSave={(name) => addComposition(name, config)}
+              onCustomize={setStyleTarget}
+              onSave={(name) => addComposition(name, config, styles)}
             />
             <HistoryPanel
               id={historyId}
@@ -155,6 +165,18 @@ export default function App() {
         )}
       </div>
 
+      {styleTarget && (
+        <DieStyleModal
+          key={styleTarget}
+          type={styleTarget}
+          style={styles[styleTarget]}
+          onCancel={() => setStyleTarget(null)}
+          onConfirm={(style: DieStyle) => {
+            setStyles((all) => ({ ...all, [styleTarget]: style }));
+            setStyleTarget(null);
+          }}
+        />
+      )}
       {viewed && !result && (
         <ResultPopup
           result={viewed.result}

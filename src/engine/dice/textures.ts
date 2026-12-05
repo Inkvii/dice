@@ -1,4 +1,5 @@
 import { CanvasTexture, Color, SRGBColorSpace } from 'three';
+import type { DieStyle } from '../types';
 import type { DieDefinition } from './definitions';
 import type { AtlasLayout, FaceLayout } from './geometry';
 
@@ -107,15 +108,16 @@ function drawFaceNumerals(
 }
 
 /** Procedurally draws the number atlas for one die type. */
-export function createDieTexture(def: DieDefinition, atlas: AtlasLayout, color: string): CanvasTexture {
+export function createDieTexture(def: DieDefinition, atlas: AtlasLayout, style: DieStyle): CanvasTexture {
+  const color = style.face;
   const canvas = document.createElement('canvas');
   canvas.width = atlas.width;
   canvas.height = atlas.height;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('2D canvas not available');
 
-  // Base colour everywhere (bevels and gaps sample this).
-  ctx.fillStyle = color;
+  // Edge colour everywhere (bevels and gaps sample this); faces are painted over it.
+  ctx.fillStyle = style.edge;
   ctx.fillRect(0, 0, atlas.width, atlas.height);
 
   const light = shade(color, 0.06);
@@ -131,8 +133,20 @@ export function createDieTexture(def: DieDefinition, atlas: AtlasLayout, color: 
     ctx.fillStyle = grad;
     ctx.fill();
 
+    if (style.edge !== style.face) {
+      // Thin rim inside the face, in the edge colour.
+      ctx.save();
+      tracePolygon(ctx, f);
+      ctx.clip();
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = style.edge;
+      ctx.lineWidth = f.inradiusPx * EDGE_BORDER * 2;
+      tracePolygon(ctx, f);
+      ctx.stroke();
+      ctx.restore();
+    }
 
-    drawFaceNumerals(ctx, def, face, f);
+    drawFaceNumerals(ctx, def, face, f, style.number);
   });
 
   const texture = new CanvasTexture(canvas);

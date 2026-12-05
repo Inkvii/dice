@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { DiceEngine } from '../engine/DiceEngine';
-import type { DiceConfig, GamePhase, RollResult } from '../engine/types';
+import type { DiceConfig, DiceStyles, GamePhase, RollResult } from '../engine/types';
 
 export interface DiceEngineState {
   /** Current game phase (only changes on phase transitions, never per frame). */
@@ -26,6 +26,7 @@ export interface DiceEngineState {
 export function useDiceEngine(
   canvasRef: RefObject<HTMLCanvasElement | null>,
   config: DiceConfig,
+  styles: DiceStyles,
 ): DiceEngineState {
   const engineRef = useRef<DiceEngine | null>(null);
   const [phase, setPhase] = useState<GamePhase>('idle');
@@ -70,6 +71,10 @@ export function useDiceEngine(
   useEffect(() => {
     engineRef.current?.setDiceConfig(config);
   }, [config]);
+
+  useEffect(() => {
+    engineRef.current?.setDiceStyles(styles);
+  }, [styles]);
 
   const resetToHand = useCallback(() => {
     engineRef.current?.resetToHand();

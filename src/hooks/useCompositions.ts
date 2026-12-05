@@ -5,7 +5,9 @@ import {
   MAX_DICE_PER_TYPE,
   MAX_DICE_TOTAL,
   type Composition,
+  parseStyles,
   type DiceConfig,
+  type DiceStyles,
 } from '../engine/types';
 
 const STORAGE_KEY = 'dice.compositions';
@@ -25,10 +27,9 @@ function load(): Composition[] {
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]');
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (c): c is Composition =>
-        typeof c?.id === 'string' && typeof c?.name === 'string' && isValidConfig(c?.config),
-    );
+    return parsed
+      .filter((c) => typeof c?.id === 'string' && typeof c?.name === 'string' && isValidConfig(c?.config))
+      .map((c) => ({ id: c.id, name: c.name, config: c.config, styles: parseStyles(c.styles) }));
   } catch {
     return [];
   }
@@ -45,8 +46,11 @@ export function useCompositions() {
     }
   }, [compositions]);
 
-  const add = useCallback((name: string, config: DiceConfig) => {
-    setCompositions((list) => [...list, { id: crypto.randomUUID(), name, config: { ...config } }]);
+  const add = useCallback((name: string, config: DiceConfig, styles: DiceStyles) => {
+    setCompositions((list) => [
+      ...list,
+      { id: crypto.randomUUID(), name, config: { ...config }, styles: parseStyles(styles) },
+    ]);
   }, []);
 
   const remove = useCallback((id: string) => {

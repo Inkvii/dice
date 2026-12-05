@@ -22,8 +22,11 @@ import { initRapier, Physics, type RigidBody } from './physics';
 import { createStage, type Stage } from './scene';
 import {
   DEFAULT_DICE_CONFIG,
+  defaultStyles,
   DIE_TYPES,
+  sameStyle,
   type DiceConfig,
+  type DiceStyles,
   type DieResult,
   type DieType,
   type GamePhase,
@@ -132,6 +135,7 @@ export class DiceEngine {
   private _phase: GamePhase = 'idle';
 
   private config: DiceConfig = { ...DEFAULT_DICE_CONFIG };
+  private styles: DiceStyles = defaultStyles();
   private configDirty = true;
   private dice: DieInstance[] = [];
   private nextId = 1;
@@ -234,6 +238,15 @@ export class DiceEngine {
     if (this._phase === 'idle' && this.physics) this.rebuildDice();
   }
 
+  /** Sets the look of each die type. Applied like `setDiceConfig`. */
+  setDiceStyles(styles: DiceStyles): void {
+    const same = DIE_TYPES.every((t) => sameStyle(this.styles[t], styles[t]));
+    if (same) return;
+    this.styles = styles;
+    this.configDirty = true;
+    if (this._phase === 'idle' && this.physics) this.rebuildDice();
+  }
+
   /** Brings the dice back into the hand (after a roll). */
   resetToHand(): void {
     if (!this.physics) return;
@@ -278,6 +291,7 @@ export class DiceEngine {
     const { physics, factory, stage } = this;
     if (!physics || !factory || !stage) return;
     this.disposeDice();
+    factory.setStyles(this.styles);
     this.configDirty = false;
 
     const types: DieType[] = [];
