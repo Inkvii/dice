@@ -1,0 +1,749 @@
+import {
+  ACESFilmicToneMapping,
+  BufferGeometry,
+  Color,
+  Euler,
+  MathUtils,
+  Mesh,
+  MeshPhysicalMaterial,
+  PCFShadowMap,
+  Plane,
+  Quaternion,
+  Raycaster,
+  SRGBColorSpace,
+  Vector2,
+  Vector3,
+  WebGLRenderer,
+} from 'three';
+import { HAND, PHYSICS, REST, THROW, TRAY } from './config';
+import { DiceFactory } from './dice/factory';
+import { readUpValue, type DieDefinition } from './dice/definitions';
+import { PointerInput, VelocityTracker } from './input';
+import { initRapier, Physics, type RigidBody } from './physics';
+import { createStage, type Stage } from './scene';
+import {
+  DEFAULT_DICE_CONFIG,
+  DIE_COLORS,
+  DIE_TYPES,
+  type DiceConfig,
+  type DieResult,
+  type DieType,
+  type GamePhase,
+  type RollResult,
+} from './types';
+
+export interface DiceEngineEvents {
+  phaseChange: (phase: GamePhase) => void;
+  rollComplete: (result: RollResult) => void;
+}
+
+type Listeners = { [K in keyof DiceEngineEvents]: Set<DiceEngineEvents[K]> };
+
+interface DieInstance {
+  id: number;
+  type: DieType;
+  def: DieDefinition;
+  mesh: Mesh<BufferGeometry, MeshPhysicalMaterial>;
+  body: RigidBody;
+  /** Offset of this die inside the hand cluster. */
+  slot: Vector3;
+  /** Transform while held (idle / shaking). */
+  pos: Vector3;
+  rot: Quaternion;
+  /** Slow tumble in the hand. */
+  spinAxis: Vector3;
+  phase: number;
+  /** Previous physics pose, for render interpolation. */
+  prevPos: Vector3;
+  prevRot: Quaternion;
+  restTime: number;
+  nudges: number;
+  value: number;
+  /** 0..1 spawn animation. */
+  appear: number;
+  glow: Color;
+}
+
+/** Max |x| / |z| of a held die's centre so it is released inside the walls. */
+const DIE_LIMIT_X = TRAY.width / 2 - 1.15;
+const DIE_LIMIT_Z = TRAY.depth / 2 - 1.15;
+
+// Scratch objects (avoid per-frame allocations).
+const _v = new Vector3();
+const _v2 = new Vector3();
+const _q = new Quaternion();
+const _q2 = new Quaternion();
+const _e = new Euler();
+const _ndc = new Vector2();
+
+function randomUnitVector(target: Vector3): Vector3 {
+  const u = Math.random() * 2 - 1;
+  const a = Math.random() * Math.PI * 2;
+  const s = Math.sqrt(1 - u * u);
+  return target.set(s * Math.cos(a), u, s * Math.sin(a));
+}
+
+function randomQuaternion(target: Quaternion): Quaternion {
+  _e.set(Math.random() * Math.PI * 2, Math.random() * Math.PI * 2, Math.random() * Math.PI * 2);
+  return target.setFromEuler(_e);
+}
+
+/**
+ * Compact cluster of `n` offsets on an FCC lattice (nearest neighbours `spacing`
+ * apart), flattened vertically so the dice look like a handful.
+ */
+function clusterOffsets(n: number, spacing: number): Vector3[] {
+  const s = spacing / Math.SQRT2;
+  const pts: Vector3[] = [];
+  const R = 4;
+  for (let a = -R; a <= R; a++)
+    for (let b = -R; b <= R; b++)
+      for (let c = -R; c <= R; c++) if ((a + b + c) % 2 === 0) pts.push(new Vector3(a * s, b * s, c * s));
+  const key = (p: Vector3) => p.x * p.x + 3 * p.y * p.y + p.z * p.z;
+  pts.sort((p, q) => key(p) - key(q) || p.y - q.y || p.x - q.x || p.z - q.z);
+  const chosen = pts.slice(0, n);
+  const mean = chosen.reduce((acc, p) => acc.add(p), new Vector3()).divideScalar(Math.max(1, n));
+  return chosen.map((p) => p.sub(mean));
+}
+
+/**
+ * Owns the renderer, scene, camera, physics world, game loop and the game
+ * state machine. Lives entirely outside React; the UI talks to it through
+ * the public methods and the small event interface.
+ */
+export class DiceEngine {
+  private readonly canvas: HTMLCanvasElement;
+  private renderer: WebGLRenderer | null = null;
+  private stage: Stage | null = null;
+  private physics: Physics | null = null;
+  private factory: DiceFactory | null = null;
+  private input: PointerInput | null = null;
+  private resizeObserver: ResizeObserver | null = null;
+
+  private initPromise: Promise<void> | null = null;
+  private disposed = false;
+  private rafId = 0;
+  private lastTime = 0;
+  private time = 0;
+
+  private listeners: Listeners = { phaseChange: new Set(), rollComplete: new Set() };
+  private _phase: GamePhase = 'idle';
+
+  private config: DiceConfig = { ...DEFAULT_DICE_CONFIG };
+  private configDirty = true;
+  private dice: DieInstance[] = [];
+  private nextId = 1;
+  private clusterRadius = 0;
+
+  // Hand state.
+  private readonly handPos = new Vector3(0, HAND.height, 0);
+  private readonly handPrev = new Vector3(0, HAND.height, 0);
+  private readonly handTarget = new Vector3(0, HAND.height, 0);
+  private readonly handRest = new Vector3(0, HAND.height, 0);
+  private handSpeed = 0;
+  private readonly velocity = new VelocityTracker(THROW.velocityWindowMs);
+  private readonly raycaster = new Raycaster();
+  private readonly handPlane = new Plane(new Vector3(0, 1, 0), -HAND.height);
+
+  // Roll state.
+  private rollTime = 0;
+  private highlightTime = -1;
+  private lastResult: RollResult | null = null;
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.canvas = canvas;
+  }
+
+  get phase(): GamePhase {
+    return this._phase;
+  }
+
+  /** Subscribes to an engine event. Returns an unsubscribe function. */
+  on<K extends keyof DiceEngineEvents>(event: K, cb: DiceEngineEvents[K]): () => void {
+    const set = this.listeners[event] as Set<DiceEngineEvents[K]>;
+    set.add(cb);
+    return () => {
+      set.delete(cb);
+    };
+  }
+
+  private emit<K extends keyof DiceEngineEvents>(event: K, ...args: Parameters<DiceEngineEvents[K]>): void {
+    for (const cb of this.listeners[event] as Set<(...a: Parameters<DiceEngineEvents[K]>) => void>) cb(...args);
+  }
+
+  private setPhase(phase: GamePhase): void {
+    if (this._phase === phase) return;
+    this._phase = phase;
+    this.emit('phaseChange', phase);
+  }
+
+  /**
+   * Initialises Rapier, the renderer and the scene, then starts the loop.
+   * Idempotent: repeated calls return the same promise. If the engine is
+   * disposed while Rapier is loading, nothing touches the canvas.
+   */
+  init(): Promise<void> {
+    this.initPromise ??= (async () => {
+      await initRapier();
+      if (this.disposed) return;
+
+      const renderer = new WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.outputColorSpace = SRGBColorSpace;
+      renderer.toneMapping = ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.0;
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = PCFShadowMap;
+      this.renderer = renderer;
+
+      this.stage = createStage(renderer);
+      this.physics = new Physics();
+      this.factory = new DiceFactory(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
+
+      this.input = new PointerInput(this.canvas, {
+        onDown: (x, y, t) => this.handlePointerDown(x, y, t),
+        onMove: (x, y, t) => this.handlePointerMove(x, y, t),
+        onUp: (_x, _y, t) => this.handlePointerUp(t),
+        onCancel: () => this.handlePointerUp(performance.now()),
+      });
+
+      const container = this.canvas.parentElement ?? this.canvas;
+      this.resizeObserver = new ResizeObserver(() => this.resize());
+      this.resizeObserver.observe(container);
+      this.resize();
+
+      this.rebuildDice();
+      this.lastTime = performance.now();
+      this.rafId = requestAnimationFrame(this.tick);
+
+      if (import.meta.env.DEV) window.__diceEngine = this;
+    })();
+    return this.initPromise;
+  }
+
+  /** Sets the dice to use. Applied immediately while idle, otherwise on the next resetToHand(). */
+  setDiceConfig(config: DiceConfig): void {
+    const same = DIE_TYPES.every((t) => this.config[t] === config[t]);
+    if (same && !this.configDirty) return;
+    this.config = { ...config };
+    this.configDirty = true;
+    if (this._phase === 'idle' && this.physics) this.rebuildDice();
+  }
+
+  /** Brings the dice back into the hand (after a roll). */
+  resetToHand(): void {
+    if (!this.physics) return;
+    if (this._phase === 'shaking') return;
+    this.highlightTime = -1;
+    this.lastResult = null;
+    this.handTarget.copy(this.handRest);
+    if (this.configDirty) {
+      this.rebuildDice();
+    } else {
+      for (const d of this.dice) {
+        // Start the return animation from where the die currently lies.
+        const t = d.body.translation();
+        const r = d.body.rotation();
+        d.pos.set(t.x, t.y, t.z);
+        d.rot.set(r.x, r.y, r.z, r.w);
+        this.physics.setKinematic(d.body);
+        d.body.setLinvel({ x: 0, y: 0, z: 0 }, false);
+        d.body.setAngvel({ x: 0, y: 0, z: 0 }, false);
+        d.glow.setRGB(0, 0, 0);
+        d.mesh.material.emissiveIntensity = 0;
+        d.mesh.scale.setScalar(1);
+        d.restTime = 0;
+        d.nudges = 0;
+      }
+    }
+    this.setPhase('idle');
+  }
+
+  // ---------------------------------------------------------------------------
+  // Dice management
+
+  private disposeDice(): void {
+    for (const d of this.dice) {
+      this.stage?.scene.remove(d.mesh);
+      d.mesh.material.dispose();
+      this.physics?.removeBody(d.body);
+    }
+    this.dice = [];
+  }
+
+  private rebuildDice(): void {
+    const { physics, factory, stage } = this;
+    if (!physics || !factory || !stage) return;
+    this.disposeDice();
+    this.configDirty = false;
+
+    const types: DieType[] = [];
+    for (const t of DIE_TYPES) for (let i = 0; i < this.config[t]; i++) types.push(t);
+    const slots = clusterOffsets(types.length, HAND.spacing);
+    this.clusterRadius = slots.reduce((m, s) => Math.max(m, Math.hypot(s.x, s.z)), 0) + 1.1;
+    // Resting spot: as close to the camera as the whole cluster allows.
+    const restZ = Math.min(HAND.restZ, Math.max(0, TRAY.depth / 2 - this.clusterRadius - 0.3));
+    this.handRest.set(0, HAND.height, restZ);
+    this.handTarget.copy(this.handRest);
+    // Interleave types inside the cluster so a handful looks mixed.
+    const order = types.map((_, i) => i).sort((a, b) => ((a * 7) % types.length) - ((b * 7) % types.length));
+
+    types.forEach((type, i) => {
+      const { def, hullPoints } = factory.getAssets(type);
+      const mesh = factory.createMesh(type);
+      const slot = slots[order[i]] ?? new Vector3();
+      const pos = slot.clone().add(this.handPos);
+      const rot = randomQuaternion(new Quaternion());
+      const body = physics.createDieBody(hullPoints, pos, rot);
+      mesh.position.copy(pos);
+      mesh.quaternion.copy(rot);
+      mesh.scale.setScalar(0.001);
+      stage.scene.add(mesh);
+      this.dice.push({
+        id: this.nextId++,
+        type,
+        def,
+        mesh,
+        body,
+        slot,
+        pos,
+        rot,
+        spinAxis: randomUnitVector(new Vector3()),
+        phase: Math.random() * 100,
+        prevPos: pos.clone(),
+        prevRot: rot.clone(),
+        restTime: 0,
+        nudges: 0,
+        value: 0,
+        appear: 0,
+        glow: new Color(0, 0, 0),
+      });
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Input
+
+  private pointerToHandPlane(x: number, y: number, target: Vector3): boolean {
+    if (!this.stage) return false;
+    _ndc.set(x, y);
+    this.raycaster.setFromCamera(_ndc, this.stage.camera);
+    return this.raycaster.ray.intersectPlane(this.handPlane, target) !== null;
+  }
+
+  /** Keeps the hand centre over the tray (individual dice are clamped separately). */
+  private clampHandTarget(): void {
+    const mx = TRAY.width / 2 - 1.2;
+    const mz = TRAY.depth / 2 - 1.2;
+    this.handTarget.x = MathUtils.clamp(this.handTarget.x, -mx, mx);
+    this.handTarget.z = MathUtils.clamp(this.handTarget.z, -mz, mz);
+    this.handTarget.y = HAND.height;
+  }
+
+  private handlePointerDown(x: number, y: number, t: number): void {
+    if (this._phase !== 'idle' || this.dice.length === 0) return;
+    this.velocity.reset();
+    if (this.pointerToHandPlane(x, y, _v)) {
+      this.velocity.push(t, _v.x, _v.z);
+      this.handTarget.copy(_v);
+      this.clampHandTarget();
+    }
+    this.setPhase('shaking');
+  }
+
+  private handlePointerMove(x: number, y: number, t: number): void {
+    if (this._phase !== 'shaking') return;
+    if (this.pointerToHandPlane(x, y, _v)) {
+      this.velocity.push(t, _v.x, _v.z);
+      this.handTarget.copy(_v);
+      this.clampHandTarget();
+    }
+  }
+
+  private handlePointerUp(t: number): void {
+    if (this._phase !== 'shaking') return;
+    this.throwDice(this.velocity.velocity(t));
+  }
+
+  private throwDice(v: { x: number; z: number }): void {
+    const physics = this.physics;
+    if (!physics) return;
+    let vx = v.x * THROW.velocityScale;
+    let vz = v.z * THROW.velocityScale;
+    const speed = Math.hypot(vx, vz);
+    if (speed > THROW.maxHorizontalSpeed) {
+      vx *= THROW.maxHorizontalSpeed / speed;
+      vz *= THROW.maxHorizontalSpeed / speed;
+    } else if (speed < THROW.minHorizontalSpeed) {
+      // Barely moved: give a gentle toss towards the centre (or a random direction).
+      const dx = -this.handPos.x + (Math.random() - 0.5) * 4;
+      const dz = -this.handPos.z + (Math.random() - 0.5) * 4;
+      const len = Math.hypot(dx, dz) || 1;
+      vx = (dx / len) * THROW.minHorizontalSpeed;
+      vz = (dz / len) * THROW.minHorizontalSpeed;
+    }
+
+    for (const d of this.dice) {
+      d.appear = 1;
+      d.mesh.scale.setScalar(1);
+      d.body.setTranslation(d.pos, true);
+      d.body.setRotation(d.rot, true);
+      physics.setDynamic(d.body);
+      d.body.setLinvel(
+        {
+          x: vx + (Math.random() - 0.5) * THROW.spread,
+          y: -THROW.downwardSpeed - Math.random() * 2,
+          z: vz + (Math.random() - 0.5) * THROW.spread,
+        },
+        true,
+      );
+      randomUnitVector(_v).multiplyScalar(MathUtils.randFloat(THROW.minSpin, THROW.maxSpin));
+      d.body.setAngvel(_v, true);
+      d.prevPos.copy(d.pos);
+      d.prevRot.copy(d.rot);
+      d.restTime = 0;
+      d.nudges = 0;
+      d.value = 0;
+    }
+    this.rollTime = 0;
+    this.highlightTime = -1;
+    this.setPhase('rolling');
+  }
+
+  // ---------------------------------------------------------------------------
+  // Loop
+
+  private tick = (now: number): void => {
+    if (this.disposed) return;
+    this.rafId = requestAnimationFrame(this.tick);
+    const dt = Math.min((now - this.lastTime) / 1000, 0.1);
+    this.lastTime = now;
+    this.time += dt;
+    this.update(dt);
+    if (this.renderer && this.stage) this.renderer.render(this.stage.scene, this.stage.camera);
+  };
+
+  private update(dt: number): void {
+    const physics = this.physics;
+    if (!physics) return;
+
+    if (this._phase === 'idle' || this._phase === 'shaking') this.updateHand(dt);
+
+    const alpha = physics.update(
+      dt,
+      () => {
+        if (this._phase !== 'rolling' && this._phase !== 'settled') return;
+        for (const d of this.dice) {
+          const t = d.body.translation();
+          const r = d.body.rotation();
+          d.prevPos.set(t.x, t.y, t.z);
+          d.prevRot.set(r.x, r.y, r.z, r.w);
+        }
+      },
+      (h) => {
+        if (this._phase === 'rolling') this.updateRolling(h);
+      },
+    );
+
+    if (this._phase === 'rolling' || this._phase === 'settled') {
+      for (const d of this.dice) {
+        const t = d.body.translation();
+        const r = d.body.rotation();
+        d.mesh.position.lerpVectors(d.prevPos, _v.set(t.x, t.y, t.z), alpha);
+        d.mesh.quaternion.slerpQuaternions(d.prevRot, _q.set(r.x, r.y, r.z, r.w), alpha);
+      }
+    }
+
+    if (this.highlightTime >= 0) this.updateHighlight(dt);
+  }
+
+  /** Idle / shaking: the dice are kinematic and follow the (smoothed) hand. */
+  private updateHand(dt: number): void {
+    const shaking = this._phase === 'shaking';
+    if (!shaking) this.handTarget.copy(this.handRest);
+
+    this.handPrev.copy(this.handPos);
+    this.handPos.lerp(this.handTarget, 1 - Math.exp(-HAND.followRate * dt));
+    const instSpeed = dt > 0 ? this.handPos.distanceTo(this.handPrev) / dt : 0;
+    // Smooth the speed so the jitter strength does not flicker.
+    this.handSpeed += (instSpeed - this.handSpeed) * (1 - Math.exp(-10 * dt));
+
+    const shake = shaking ? MathUtils.clamp(this.handSpeed / HAND.maxShakeSpeed, 0, 1) : 0;
+    const t = this.time;
+    const slotK = 1 - Math.exp(-HAND.slotRate * dt);
+
+    for (const d of this.dice) {
+      const p = d.phase;
+      // Target position: slot in the hand + bobbing (idle) or jitter (shaking).
+      _v.copy(this.handPos).add(d.slot);
+      if (shaking) {
+        const amp = 0.06 + HAND.jitterPos * Math.min(this.handSpeed, HAND.maxShakeSpeed);
+        _v.x += amp * (Math.sin(t * 23 + p) * 0.6 + Math.sin(t * 37 + p * 1.7) * 0.4);
+        _v.y += amp * 0.8 * (Math.sin(t * 29 + p * 2.3) * 0.6 + Math.sin(t * 41 + p * 0.7) * 0.4);
+        _v.z += amp * (Math.sin(t * 19 + p * 3.1) * 0.6 + Math.sin(t * 43 + p * 1.3) * 0.4);
+      } else {
+        _v.y += Math.sin(t * 1.6 + p) * 0.12;
+      }
+      // Squeeze dice against the walls instead of letting them leave the tray.
+      _v.x = MathUtils.clamp(_v.x, -DIE_LIMIT_X, DIE_LIMIT_X);
+      _v.z = MathUtils.clamp(_v.z, -DIE_LIMIT_Z, DIE_LIMIT_Z);
+      d.pos.lerp(_v, shaking ? Math.min(1, slotK * 2) : slotK);
+
+      // Rotation: steady tumble, faster and jittery while shaking.
+      const spinRate = shaking ? 1.5 + 9 * shake : 0.45;
+      _q.setFromAxisAngle(d.spinAxis, spinRate * dt);
+      d.rot.premultiply(_q);
+      if (shaking && shake > 0.01) {
+        const j = HAND.jitterRot * shake * dt * 6;
+        _e.set(Math.sin(t * 31 + p) * j, Math.sin(t * 27 + p * 2) * j, Math.sin(t * 35 + p * 3) * j);
+        d.rot.premultiply(_q2.setFromEuler(_e));
+      }
+      d.rot.normalize();
+
+      d.appear = Math.min(1, d.appear + dt * 4);
+      const s = d.appear < 1 ? MathUtils.smootherstep(d.appear, 0, 1) : 1;
+
+      d.mesh.position.copy(d.pos);
+      d.mesh.quaternion.copy(d.rot);
+      d.mesh.scale.setScalar(Math.max(0.001, s));
+      d.body.setNextKinematicTranslation(d.pos);
+      d.body.setNextKinematicRotation(d.rot);
+    }
+  }
+
+  /** Called after every fixed physics step while rolling. */
+  private updateRolling(h: number): void {
+    this.rollTime += h;
+    let allAtRest = true;
+    // After a long roll, accept slightly jittery dice as resting so a roll always ends.
+    const loosen = this.rollTime > REST.maxRollTime ? 3 : 1;
+    const lin = REST.linearThreshold * loosen;
+    const ang = REST.angularThreshold * loosen;
+
+    for (const d of this.dice) {
+      const b = d.body;
+      const t = b.translation();
+      // Safety net: a die that somehow left the tray is dropped back in.
+      if (t.y < -2 || Math.abs(t.x) > TRAY.width / 2 + 1 || Math.abs(t.z) > TRAY.depth / 2 + 1) {
+        b.setTranslation({ x: (Math.random() - 0.5) * 4, y: 4, z: (Math.random() - 0.5) * 3 }, true);
+        b.setLinvel({ x: 0, y: -2, z: 0 }, true);
+        d.restTime = 0;
+        allAtRest = false;
+        continue;
+      }
+      const v = b.linvel();
+      const w = b.angvel();
+      const still =
+        b.isSleeping() ||
+        (v.x * v.x + v.y * v.y + v.z * v.z < lin * lin && w.x * w.x + w.y * w.y + w.z * w.z < ang * ang);
+      d.restTime = still ? d.restTime + h : 0;
+
+      if (d.restTime < REST.cockedCheckTime) {
+        allAtRest = false;
+        continue;
+      }
+      const r = b.rotation();
+      const reading = readUpValue(d.def, _q.set(r.x, r.y, r.z, r.w));
+      d.value = reading.value;
+      // Cocked (leaning on a wall or another die): nudge it and check again.
+      // After too many attempts the best-facing value is accepted.
+      if (reading.dot < REST.flatDot && d.nudges < REST.maxNudges) {
+        this.nudge(d);
+        allAtRest = false;
+      } else if (d.restTime < REST.time) {
+        allAtRest = false;
+      }
+    }
+
+    if (this.dice.length > 0 && (allAtRest || this.rollTime > REST.hardTimeout)) {
+      if (!allAtRest) {
+        for (const d of this.dice) {
+          const r = d.body.rotation();
+          d.value = readUpValue(d.def, _q.set(r.x, r.y, r.z, r.w)).value;
+        }
+      }
+      this.finishRoll();
+    }
+  }
+
+  /**
+   * Small hop + torque to free a cocked die. The horizontal push points away
+   * from nearby dice and walls, towards free space.
+   */
+  private nudge(d: DieInstance): void {
+    if (d.nudges >= REST.hopAfterNudges) {
+      this.hopToFreeSpot(d);
+      return;
+    }
+    const b = d.body;
+    const m = b.mass();
+    const k = REST.nudgeSpeed * (1 + d.nudges * 0.3); // escalate on repeats
+    const p = b.translation();
+    const away = _v2.set(0, 0, 0);
+    for (const o of this.dice) {
+      if (o === d) continue;
+      const q = o.body.translation();
+      const dx = p.x - q.x;
+      const dz = p.z - q.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > 1e-3 && dist < 2.6) away.add(_v.set(dx / dist, 0, dz / dist).multiplyScalar(2.6 - dist));
+    }
+    const hw = TRAY.width / 2;
+    const hd = TRAY.depth / 2;
+    if (p.x > hw - 1.4) away.x -= 2.5;
+    if (p.x < -hw + 1.4) away.x += 2.5;
+    if (p.z > hd - 1.4) away.z -= 2.5;
+    if (p.z < -hd + 1.4) away.z += 2.5;
+    if (away.lengthSq() < 1e-6) {
+      const a = Math.random() * Math.PI * 2;
+      away.set(Math.cos(a), 0, Math.sin(a));
+    }
+    away.normalize().multiplyScalar(m * k * 0.8);
+    b.applyImpulse({ x: away.x, y: m * k, z: away.z }, true);
+    randomUnitVector(_v).multiplyScalar(m * 0.3 * k);
+    b.applyTorqueImpulse(_v, true);
+    d.restTime = 0;
+    d.nudges++;
+  }
+
+  /**
+   * Stubborn case (wedged in a pile): launch the die on a short ballistic hop
+   * towards the freest nearby spot on the floor, with a fresh random spin.
+   */
+  private hopToFreeSpot(d: DieInstance): void {
+    const b = d.body;
+    const p = b.translation();
+    const hw = TRAY.width / 2 - 1.2;
+    const hd = TRAY.depth / 2 - 1.2;
+    let bestX = 0;
+    let bestZ = 0;
+    let bestScore = -Infinity;
+    for (let i = 0; i < 48; i++) {
+      const x = MathUtils.randFloat(-hw, hw);
+      const z = MathUtils.randFloat(-hd, hd);
+      let clearance = Infinity;
+      for (const o of this.dice) {
+        if (o === d) continue;
+        const q = o.body.translation();
+        clearance = Math.min(clearance, Math.hypot(x - q.x, z - q.z));
+      }
+      const score = Math.min(clearance, 3.5) - 0.12 * Math.hypot(x - p.x, z - p.z);
+      if (score > bestScore) {
+        bestScore = score;
+        bestX = x;
+        bestZ = z;
+      }
+    }
+    const vy = 8;
+    const flight = (2 * vy) / -PHYSICS.gravity + 0.1;
+    b.setLinvel({ x: (bestX - p.x) / flight, y: vy, z: (bestZ - p.z) / flight }, true);
+    randomUnitVector(_v).multiplyScalar(MathUtils.randFloat(8, 14));
+    b.setAngvel(_v, true);
+    d.restTime = 0;
+    d.nudges++;
+  }
+
+  private finishRoll(): void {
+    const dice: DieResult[] = this.dice.map((d) => ({ id: d.id, type: d.type, value: d.value }));
+    const total = dice.reduce((s, d) => s + d.value, 0);
+    this.lastResult = { dice, total };
+    if (import.meta.env.DEV) {
+      console.info(
+        `[dice] rolled ${dice.map((d) => `${d.type}=${d.value}`).join(', ')} → total ${total}`,
+      );
+    }
+    for (const d of this.dice) {
+      // Natural max glows gold, a 1 glows red, everything else glows softly in its own colour.
+      if (d.value === d.def.sides) d.glow.set('#ffb52e');
+      else if (d.value === 1) d.glow.set('#ff2a2a');
+      else d.glow.set(DIE_COLORS[d.type]).multiplyScalar(0.45);
+      d.mesh.material.emissive.copy(d.glow);
+    }
+    // Dice are at rest: play the highlight, rollComplete is emitted when it ends.
+    this.highlightTime = 0;
+    this.setPhase('settled');
+  }
+
+  private updateHighlight(dt: number): void {
+    const prev = this.highlightTime;
+    this.highlightTime += dt;
+    const x = Math.min(1, this.highlightTime / REST.highlightTime);
+    // Quick pulse up, then settle on a subtle steady glow.
+    const pulse = Math.sin(Math.PI * Math.min(1, x * 1.6));
+    const pop = 1 + pulse * 0.06;
+    for (const d of this.dice) {
+      const special = d.value === d.def.sides || d.value === 1;
+      d.mesh.material.emissiveIntensity = special ? 0.22 + pulse * 0.45 : 0.1 + pulse * 0.35;
+      d.mesh.scale.setScalar(pop);
+    }
+    if (prev < REST.highlightTime && this.highlightTime >= REST.highlightTime && this.lastResult) {
+      this.emit('rollComplete', this.lastResult);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+
+  private resize(): void {
+    const renderer = this.renderer;
+    const stage = this.stage;
+    if (!renderer || !stage) return;
+    const container = this.canvas.parentElement ?? this.canvas;
+    const w = Math.max(1, container.clientWidth);
+    const h = Math.max(1, container.clientHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(w, h, false);
+    stage.resize(w / h);
+  }
+
+  /** Stops the loop and releases every GPU / physics / DOM resource. Idempotent. */
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    cancelAnimationFrame(this.rafId);
+    this.input?.dispose();
+    this.input = null;
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
+    this.disposeDice();
+    this.factory?.dispose();
+    this.factory = null;
+    this.stage?.dispose();
+    this.stage = null;
+    this.physics?.dispose();
+    this.physics = null;
+    // The canvas may be reused by a new engine (StrictMode / HMR), so the
+    // context is not force-lost: a new WebGLRenderer on the same canvas
+    // reuses the same context instead of leaking a second one.
+    this.renderer?.renderLists.dispose();
+    this.renderer?.dispose();
+    this.renderer = null;
+    this.listeners.phaseChange.clear();
+    this.listeners.rollComplete.clear();
+    if (import.meta.env.DEV && window.__diceEngine === this) window.__diceEngine = undefined;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Debug helpers (used for manual verification in development).
+
+  /** Current up-reading of every die (value + flatness). */
+  debugReadings(): { id: number; type: DieType; value: number; dot: number }[] {
+    return this.dice.map((d) => {
+      const r = d.body.rotation();
+      const reading = readUpValue(d.def, _q.set(r.x, r.y, r.z, r.w));
+      return { id: d.id, type: d.type, value: reading.value, dot: Number(reading.dot.toFixed(3)) };
+    });
+  }
+
+  /** Throws the dice with the given horizontal velocity, as if released by the pointer. */
+  debugThrow(vx = 8, vz = -4): void {
+    if (this._phase !== 'idle') return;
+    this.setPhase('shaking');
+    this.throwDice({ x: vx, z: vz });
+  }
+}
+
+declare global {
+  interface Window {
+    __diceEngine?: DiceEngine;
+  }
+}
