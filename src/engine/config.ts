@@ -5,14 +5,44 @@
 
 export const TRAY = {
   /** Inner size of the tray floor (x, z). */
-  width: 19.5,
-  depth: 13,
+  width: 26,
+  depth: 17.5,
   /** Height of the visible wooden rim. */
   rimHeight: 0.75,
   rimThickness: 0.55,
   /** Height of the invisible wall colliders (plus a ceiling) that keep dice in. */
   colliderHeight: 14,
 } as const;
+
+/** Triangular trampoline in the far right corner (x > 0, z < 0) that launches dice into the air. */
+export const TRAMPOLINE = {
+  /** Length of both legs of the right-angled triangle (the legs run along the walls). */
+  size: 6,
+  /** Thickness of the pad. */
+  height: 0.12,
+  /** The pad is tilted: the corner touches the top of the tray rim, the far edge lies on the floor. */
+  rise: TRAY.rimHeight,
+  /** Upward speed given to a die touching the pad. */
+  launchSpeed: 32,
+  /** Horizontal speed towards the tray centre, so dice don't keep landing on the pad. */
+  kickSpeed: 5,
+  /** Seconds before the same die can be launched again. */
+  cooldown: 0.5,
+} as const;
+
+/** Height of the top surface of the (tilted) trampoline above the floor at plan position (x, z). */
+export function trampolineSurface(x: number, z: number): number {
+  const u = TRAY.width / 2 - x;
+  const v = z + TRAY.depth / 2;
+  return TRAMPOLINE.height + TRAMPOLINE.rise * Math.max(0, 1 - (u + v) / TRAMPOLINE.size);
+}
+
+/** True when plan position (x, z) is over the trampoline, shrunk by `margin`. */
+export function overTrampoline(x: number, z: number, margin = 0): boolean {
+  const u = TRAY.width / 2 - x; // distance from the right wall
+  const v = z + TRAY.depth / 2; // distance from the far wall
+  return u >= margin && v >= margin && u + v <= TRAMPOLINE.size - margin * 1.4;
+}
 
 export const CAMERA = {
   fov: 38,

@@ -1,6 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import type { Quaternion, Vector3 } from 'three';
-import { PHYSICS, TRAY } from './config';
+import { PHYSICS, TRAMPOLINE, trampolineSurface, TRAY } from './config';
 
 export type RigidBody = RAPIER.RigidBody;
 
@@ -24,6 +24,7 @@ export class Physics {
     this.world = new RAPIER.World({ x: 0, y: PHYSICS.gravity, z: 0 });
     this.world.timestep = PHYSICS.timestep;
     this.createTray();
+    this.createTrampoline();
   }
 
   private createTray() {
@@ -59,6 +60,30 @@ export class Physics {
     wall(-hw - t, 0, t, hd + 2 * t);
     this.world.createCollider(
       RAPIER.ColliderDesc.cuboid(hw + 2 * t, t, hd + 2 * t).setTranslation(0, H + t, 0),
+      ground,
+    );
+  }
+
+  /** Bouncy triangular pad in the far right corner (the actual launch is applied by the engine). */
+  private createTrampoline() {
+    const ground = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
+    const hw = TRAY.width / 2;
+    const hd = TRAY.depth / 2;
+    const s = TRAMPOLINE.size;
+    const corners = [
+      [hw, -hd],
+      [hw - s, -hd],
+      [hw, -hd + s],
+    ];
+    const pts: number[] = [];
+    for (const [x, z] of corners) pts.push(x, 0, z, x, trampolineSurface(x, z), z);
+    const desc = RAPIER.ColliderDesc.convexHull(new Float32Array(pts));
+    if (!desc) return;
+    this.world.createCollider(
+      desc
+        .setFriction(0.3)
+        .setRestitution(1.1)
+        .setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Max),
       ground,
     );
   }

@@ -14,7 +14,7 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
-import { HAND, PHYSICS, REST, THROW, TRAY } from './config';
+import { HAND, overTrampoline, PHYSICS, REST, THROW, TRAMPOLINE, trampolineSurface, TRAY } from './config';
 import { DiceFactory } from './dice/factory';
 import { readUpValue, type DieDefinition } from './dice/definitions';
 import { PointerInput, VelocityTracker } from './input';
@@ -62,6 +62,8 @@ interface DieInstance {
   value: number;
   /** 0..1 spawn animation. */
   appear: number;
+  /** Seconds until the die may be launched by the trampoline again. */
+  launchCd: number;
 }
 
 /** Seconds the min / max edge colour takes to fade in. */
@@ -333,6 +335,7 @@ export class DiceEngine {
         nudges: 0,
         value: 0,
         appear: 0,
+        launchCd: 0,
       });
     });
   }
@@ -547,6 +550,12 @@ export class DiceEngine {
         allAtRest = false;
         continue;
       }
+      d.launchCd -= h;
+      if (d.launchCd <= 0 && overTrampoline(t.x, t.z, 0.2) && t.y < trampolineSurface(t.x, t.z) + 1.3) {
+        this.launchFromTrampoline(d);
+        allAtRest = false;
+        continue;
+      }
       const v = b.linvel();
       const w = b.angvel();
       const still =
@@ -620,6 +629,24 @@ export class DiceEngine {
     b.applyTorqueImpulse(_v, true);
     d.restTime = 0;
     d.nudges++;
+  }
+
+  /** Shoots a die off the trampoline: up, slightly towards the tray centre, with a fresh spin. */
+  private launchFromTrampoline(d: DieInstance): void {
+    const b = d.body;
+    const dirX = -TRAY.width / 2 + 6 + (Math.random() - 0.5) * 4; // aim roughly at the centre
+    const dirZ = TRAY.depth / 2 - 6 + (Math.random() - 0.5) * 4;
+    const len = Math.hypot(dirX, dirZ) || 1;
+    const k = TRAMPOLINE.kickSpeed / len;
+    b.setLinvel(
+      { x: dirX * k, y: TRAMPOLINE.launchSpeed * (0.9 + Math.random() * 0.2), z: dirZ * k },
+      true,
+    );
+    randomUnitVector(_v).multiplyScalar(MathUtils.randFloat(THROW.minSpin, THROW.maxSpin));
+    b.setAngvel(_v, true);
+    d.launchCd = TRAMPOLINE.cooldown;
+    d.restTime = 0;
+    d.nudges = 0;
   }
 
   /**

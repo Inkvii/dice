@@ -2,6 +2,7 @@ import {
   BoxGeometry,
   CanvasTexture,
   Color,
+  ExtrudeGeometry,
   DirectionalLight,
   Fog,
   HemisphereLight,
@@ -12,13 +13,14 @@ import {
   PMREMGenerator,
   RepeatWrapping,
   Scene,
+  Shape,
   SRGBColorSpace,
   type Texture,
   type WebGLRenderer,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { CAMERA, TRAY } from './config';
+import { CAMERA, TRAMPOLINE, trampolineSurface, TRAY } from './config';
 
 export interface Stage {
   scene: Scene;
@@ -186,20 +188,80 @@ export function createStage(renderer: WebGLRenderer): Stage {
   const inset = 0.22;
   const line = 0.07;
   const iw = TRAY.width - 2 * inset;
-  const id = TRAY.depth - 2 * inset;
+  const zFar = -TRAY.depth / 2 + inset;
+  const zNear = TRAY.depth / 2 - inset;
+  const id = zNear - zFar;
+  const zc = (zNear + zFar) / 2;
   const hLine = track(new PlaneGeometry(iw, line));
   const vLine = track(new PlaneGeometry(line, id));
   const inlays: [PlaneGeometry, number, number][] = [
-    [hLine, 0, id / 2],
-    [hLine, 0, -id / 2],
-    [vLine, iw / 2, 0],
-    [vLine, -iw / 2, 0],
+    [hLine, 0, zNear],
+    [hLine, 0, zFar],
+    [vLine, iw / 2, zc],
+    [vLine, -iw / 2, zc],
   ];
   for (const [geo, x, z] of inlays) {
     const m = new Mesh(geo, brassMat);
     m.rotation.x = -Math.PI / 2;
     m.position.set(x, 0.004, z);
     m.receiveShadow = true;
+    scene.add(m);
+  }
+
+  // Trampoline: brass-framed red pad in the far right corner.
+  const hw = TRAY.width / 2;
+  const hd = TRAY.depth / 2;
+  const tri = (size: number, cx: number, cy: number, k: number) => {
+    // Shape coordinates are (x, -z); the corner (hw, -hd) maps to (hw, hd).
+    const pts: [number, number][] = [
+      [hw, hd],
+      [hw - size, hd],
+      [hw, hd - size],
+    ];
+    const m = [(pts[0][0] + pts[1][0] + pts[2][0]) / 3, (pts[0][1] + pts[1][1] + pts[2][1]) / 3];
+    const sh = new Shape();
+    pts.forEach(([x, y], i) => {
+      const px = m[0] + (x - m[0]) * k + cx;
+      const py = m[1] + (y - m[1]) * k + cy;
+      if (i === 0) sh.moveTo(px, py);
+      else sh.lineTo(px, py);
+    });
+    sh.closePath();
+    return sh;
+  };
+  // Bake the tilt into the vertices: `lift` adds the plane height; flat-bottom vertices stay on the floor.
+  const tilt = (geo: ExtrudeGeometry, base: number, flatBottom: boolean) => {
+    geo.rotateX(-Math.PI / 2);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const z = pos.getZ(i);
+      const y = pos.getY(i);
+      const plane = trampolineSurface(x, z) - TRAMPOLINE.height;
+      const top = y > 1e-6;
+      pos.setY(i, flatBottom && !top ? 0 : y + plane + base);
+    }
+    geo.computeVertexNormals();
+    return geo;
+  };
+  const frameGeo = track(
+    tilt(
+      new ExtrudeGeometry(tri(TRAMPOLINE.size, 0, 0, 1), { depth: TRAMPOLINE.height, bevelEnabled: false }),
+      0,
+      true,
+    ),
+  );
+  const padGeo = track(
+    tilt(new ExtrudeGeometry(tri(TRAMPOLINE.size, 0, 0, 0.82), { depth: 0.04, bevelEnabled: false }), TRAMPOLINE.height, false),
+  );
+  const padMat = track(new MeshStandardMaterial({ color: '#d2402f', roughness: 0.35, metalness: 0.05, emissive: '#5a0f08' }));
+  for (const [geo, mat] of [
+    [frameGeo, brassMat],
+    [padGeo, padMat],
+  ] as const) {
+    const m = new Mesh(geo, mat);
+    m.receiveShadow = true;
+    m.castShadow = true;
     scene.add(m);
   }
 
