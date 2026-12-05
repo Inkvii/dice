@@ -157,7 +157,7 @@ export default function App() {
           <CompositionsPanel
             ref={compositionsRef}
             id={compositionsId}
-            open={compositions.length > 0}
+            open={compositions.length > 0 && !locked}
             items={compositions}
             locked={locked}
             onApply={applyComposition}
