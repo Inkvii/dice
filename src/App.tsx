@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { HistoryButton } from './components/HistoryButton';
 import { HistoryPanel } from './components/HistoryPanel';
+import { CompositionsPanel } from './components/CompositionsPanel';
 import { DiceCanvas } from './components/DiceCanvas';
 import { ResultPopup } from './components/ResultPopup';
 import { RollModeToggle } from './components/RollModeToggle';
 import { SettingsButton } from './components/SettingsButton';
 import { SettingsPanel } from './components/SettingsPanel';
 import { useDiceEngine } from './hooks/useDiceEngine';
+import { useCompositions } from './hooks/useCompositions';
 import { useEscapeKey } from './hooks/useEscapeKey';
 import { useOnClickOutside } from './hooks/useOnClickOutside';
 import {
@@ -16,6 +18,7 @@ import {
   MAX_DICE_PER_TYPE,
   MAX_DICE_TOTAL,
   type DiceConfig,
+  type Composition,
   type DieType,
   type GamePhase,
   type HistoryEntry,
@@ -61,6 +64,9 @@ export default function App() {
   const settingsRef = useRef<HTMLDivElement>(null);
   const gearRef = useRef<HTMLButtonElement>(null);
   const panelId = useId();
+  const compositionsId = useId();
+  const compositionsRef = useRef<HTMLDivElement>(null);
+  const { compositions, add: addComposition, remove: removeComposition } = useCompositions();
   const historyId = useId();
   const historyRef = useRef<HTMLButtonElement>(null);
   const locked = phase !== 'idle';
@@ -73,7 +79,7 @@ export default function App() {
     event.preventDefault();
     setPanel(null);
   }, []);
-  useOnClickOutside([settingsRef], closeSettings, panel !== null);
+  useOnClickOutside([settingsRef, compositionsRef], closeSettings, panel !== null);
   useEscapeKey(() => {
     setPanel(null);
     (historyOpen ? historyRef : gearRef).current?.focus();
@@ -82,6 +88,8 @@ export default function App() {
   const onChange = useCallback((type: DieType, delta: 1 | -1) => {
     setConfig((c) => adjustConfig(c, type, delta));
   }, []);
+
+  const applyComposition = useCallback((c: Composition) => setConfig({ ...c.config }), []);
 
   const hint = !ready ? (error ? `Could not start: ${error}` : 'Loading physics…') : HINTS[phase];
 
@@ -109,6 +117,7 @@ export default function App() {
             <SettingsPanel id={panelId} open={settingsOpen} config={config}
               locked={locked}
               onChange={onChange}
+              onSave={(name) => addComposition(name, config)}
             />
             <HistoryPanel
               id={historyId}
@@ -122,11 +131,22 @@ export default function App() {
           </div>
         </div>
 
-        {isSingleType(config) && (
-          <div className="mode-toggle">
-            <RollModeToggle mode={effectiveMode} locked={locked} onChange={setRollMode} />
-          </div>
-        )}
+        <div className="bottom-right">
+          {isSingleType(config) && (
+            <div className="mode-toggle">
+              <RollModeToggle mode={effectiveMode} locked={locked} onChange={setRollMode} />
+            </div>
+          )}
+          <CompositionsPanel
+            ref={compositionsRef}
+            id={compositionsId}
+            open
+            items={compositions}
+            locked={locked}
+            onApply={applyComposition}
+            onRemove={removeComposition}
+          />
+        </div>
 
         {hint && (
           <p className={`hint hint--${phase}`} aria-live="polite">

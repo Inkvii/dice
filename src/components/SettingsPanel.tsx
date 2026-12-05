@@ -1,4 +1,4 @@
-import type { Ref } from 'react';
+import { useState, type FormEvent, type Ref } from 'react';
 import { DieChip } from './DieChip';
 import {
   countDice,
@@ -17,10 +17,22 @@ interface SettingsPanelProps {
   /** True while dice are shaking / rolling / showing a result. */
   locked: boolean;
   onChange: (type: DieType, delta: 1 | -1) => void;
+  onSave: (name: string) => void;
 }
 
-export function SettingsPanel({ ref, id, open, config, locked, onChange }: SettingsPanelProps) {
+export function SettingsPanel({ ref, id, open, config, locked, onChange, onSave }: SettingsPanelProps) {
   const total = countDice(config);
+  const [naming, setNaming] = useState(false);
+  const [name, setName] = useState('');
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    onSave(trimmed);
+    setName('');
+    setNaming(false);
+  };
   return (
     <div
       ref={ref}
@@ -74,6 +86,36 @@ export function SettingsPanel({ ref, id, open, config, locked, onChange }: Setti
           );
         })}
       </ul>
+      {naming ? (
+        <form className="save-form" onSubmit={submit}>
+          <input
+            className="save-form__input"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Composition name"
+            aria-label="Composition name"
+            maxLength={40}
+            autoFocus
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.stopPropagation();
+                setNaming(false);
+                setName('');
+              }
+            }}
+          />
+          <button type="submit" className="save-form__btn save-form__btn--primary" disabled={!name.trim()}>
+            Save
+          </button>
+          <button type="button" className="save-form__btn" onClick={() => setNaming(false)}>
+            Cancel
+          </button>
+        </form>
+      ) : (
+        <button type="button" className="save-composition" onClick={() => setNaming(true)}>
+          Save composition
+        </button>
+      )}
       <p className="settings-panel__note">
         {locked ? 'Locked while the dice are in play.' : 'Changes apply to the next throw.'}
       </p>

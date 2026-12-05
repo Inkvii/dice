@@ -102,3 +102,17 @@ export interface HistoryEntry {
   /** Epoch milliseconds of the roll. */
   timestamp: number;
 }
+
+/** A named dice configuration saved by the user (persisted in local storage). */
+export interface Composition {
+  id: string;
+  name: string;
+  config: DiceConfig;
+}
+
+/** Compact text like "2d6 + 1d20" for a configuration. */
+export function describeConfig(config: DiceConfig): string {
+  return DIE_TYPES.filter((t) => config[t] > 0)
+    .map((t) => `${config[t]}${t}`)
+    .join(' + ');
+}

@@ -158,7 +158,8 @@ button {
     visibility 0s linear 0.25s;
 }
 
-.settings-panel--open {
+.settings-panel--open,
+.compositions-panel.settings-panel--open {
   pointer-events: auto;
   opacity: 1;
   visibility: visible;
@@ -250,11 +251,166 @@ button {
   font-weight: 600;
 }
 
-.mode-toggle {
+.bottom-right {
   position: absolute;
   bottom: max(16px, env(safe-area-inset-bottom));
   right: max(16px, env(safe-area-inset-right));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.mode-toggle {
   pointer-events: auto;
+}
+
+.compositions-panel {
+  transform-origin: bottom right;
+  transform: translateY(8px) scale(0.97);
+}
+
+.compositions-panel.settings-panel--open {
+  transform: none;
+}
+
+.save-composition,
+.save-form__btn {
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.07);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.save-composition {
+  width: 100%;
+  margin-top: 12px;
+}
+
+.save-form__btn:hover:not(:disabled):not(.save-form__btn--primary) {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.save-form {
+  display: flex;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.save-form__input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--glass-border);
+  background: rgba(0, 0, 0, 0.25);
+  color: inherit;
+  font: inherit;
+}
+
+.save-form__btn {
+  padding: 8px 10px;
+}
+
+.save-form__btn--primary {
+  background: var(--accent);
+  border-color: transparent;
+  color: #2a1a00;
+}
+
+.save-form__btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.composition-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.composition-item__apply {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.composition-item__apply:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.composition-item__apply:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.composition-item__name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composition-item__dice {
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+
+.composition-item__remove {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.composition-item__remove:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--danger);
+}
+
+.composition-item--confirm {
+  padding: 8px 0;
+}
+
+.composition-item__question {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composition-item__btn {
+  padding: 5px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.07);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.composition-item__btn--danger {
+  background: rgba(255, 70, 70, 0.25);
+  border-color: rgba(255, 93, 93, 0.5);
 }
 
 .mode-group {
