@@ -143,7 +143,12 @@ const LEGACY_FINISHES: Record<string, DieSurface> = {
 };
 
 /** Look shared by every die of one type. */
+/** Bevel size is a multiplier of each die type's default chamfer (1 = default). */
+export const BEVEL_RANGE = { min: 0, max: 2, default: 1 } as const;
+
 export interface DieStyle extends DieSurface {
+  /** Multiplier of the default bevel (chamfer) width. */
+  bevel: number;
   /** Colour of the flat faces. */
   face: string;
   /** Colour of the bevels and the thin rim around each face. */
@@ -155,7 +160,7 @@ export interface DieStyle extends DieSurface {
 export type DiceStyles = Record<DieType, DieStyle>;
 
 export function defaultStyle(type: DieType): DieStyle {
-  return { face: SURFACE_COLORS[type], edge: SURFACE_COLORS[type], number: '#ffffff', ...DEFAULT_SURFACE };
+  return { face: SURFACE_COLORS[type], edge: SURFACE_COLORS[type], number: '#ffffff', bevel: BEVEL_RANGE.default, ...DEFAULT_SURFACE };
 }
 
 export function defaultStyles(): DiceStyles {
@@ -163,7 +168,7 @@ export function defaultStyles(): DiceStyles {
 }
 
 export function sameStyle(a: DieStyle, b: DieStyle): boolean {
-  return a.face === b.face && a.edge === b.edge && a.number === b.number && SURFACE_KEYS.every((k) => a[k] === b[k]);
+  return a.face === b.face && a.edge === b.edge && a.number === b.number && a.bevel === b.bevel && SURFACE_KEYS.every((k) => a[k] === b[k]);
 }
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
@@ -189,6 +194,10 @@ export function parseStyles(value: unknown): DiceStyles {
       edge: color(r.edge, base.edge),
       number: color(r.number, base.number),
       ...surface,
+      bevel:
+        typeof r.bevel === 'number' && Number.isFinite(r.bevel)
+          ? Math.min(BEVEL_RANGE.max, Math.max(BEVEL_RANGE.min, r.bevel))
+          : base.bevel,
     };
   }
   return result;

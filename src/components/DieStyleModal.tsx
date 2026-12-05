@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useEscapeKey } from '../hooks/useEscapeKey';
-import { defaultStyle, type DieStyle, type DieSurface, type DieType } from '../engine/types';
+import { BEVEL_RANGE, defaultStyle, type DieStyle, type DieType } from '../engine/types';
 import { DiePreview } from './DiePreview';
 
 interface DieStyleModalProps {
@@ -16,11 +16,14 @@ const COLOR_FIELDS = [
   { key: 'number', label: 'Numbers' },
 ] as const;
 
-const SURFACE_FIELDS: readonly { key: keyof DieSurface; label: string }[] = [
-  { key: 'roughness', label: 'Roughness' },
-  { key: 'metalness', label: 'Metalness' },
-  { key: 'clearcoat', label: 'Clearcoat' },
-  { key: 'clearcoatRoughness', label: 'Coat roughness' },
+type SliderKey = 'roughness' | 'metalness' | 'clearcoat' | 'clearcoatRoughness' | 'bevel';
+
+const SLIDER_FIELDS: readonly { key: SliderKey; label: string; min: number; max: number; prefix?: string }[] = [
+  { key: 'bevel', label: 'Bevel size', min: BEVEL_RANGE.min, max: BEVEL_RANGE.max, prefix: '×' },
+  { key: 'roughness', label: 'Roughness', min: 0, max: 1 },
+  { key: 'metalness', label: 'Metalness', min: 0, max: 1 },
+  { key: 'clearcoat', label: 'Clearcoat', min: 0, max: 1 },
+  { key: 'clearcoatRoughness', label: 'Coat roughness', min: 0, max: 1 },
 ];
 
 export function DieStyleModal({ type, style, onConfirm, onCancel }: DieStyleModalProps) {
@@ -48,18 +51,21 @@ export function DieStyleModal({ type, style, onConfirm, onCancel }: DieStyleModa
         </div>
 
         <div className="style-modal__sliders">
-          {SURFACE_FIELDS.map(({ key, label }) => (
+          {SLIDER_FIELDS.map(({ key, label, min, max, prefix }) => (
             <label key={key} className="style-modal__slider">
               <span>{label}</span>
               <input
                 type="range"
-                min={0}
-                max={1}
+                min={min}
+                max={max}
                 step={0.01}
                 value={draft[key]}
                 onChange={(e) => setDraft((d) => ({ ...d, [key]: Number(e.target.value) }))}
               />
-              <output>{draft[key].toFixed(2)}</output>
+              <output>
+                {prefix}
+                {draft[key].toFixed(2)}
+              </output>
             </label>
           ))}
         </div>

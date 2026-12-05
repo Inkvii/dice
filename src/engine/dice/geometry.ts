@@ -45,7 +45,9 @@ const CELL = 256;
  * chamfers use interpolated normals of the adjacent faces so they read as
  * slightly rounded edges.
  */
-export function buildDieGeometry(def: DieDefinition): DieGeometryData {
+/** `bevelScale` multiplies the die's default chamfer width. */
+export function buildDieGeometry(def: DieDefinition, bevelScale = 1): DieGeometryData {
+  const bevel = def.bevel * bevelScale;
   const faceCount = def.faces.length;
   const cells = faceCount + 1; // + one blank cell for bevels
   const cols = Math.ceil(Math.sqrt(cells));
@@ -69,7 +71,7 @@ export function buildDieGeometry(def: DieDefinition): DieGeometryData {
     // Inradius: distance from centroid to first edge midpoint (regular polygons).
     const mid = corners[0].clone().add(corners[1]).multiplyScalar(0.5);
     const inradius = mid.distanceTo(face.centroid);
-    const t = def.bevel / inradius;
+    const t = bevel / inradius;
     const pts = corners.map((v) => v.clone().lerp(face.centroid, t));
     inset.push(pts);
     for (const p of pts) hull.push(p.x, p.y, p.z);
@@ -88,7 +90,7 @@ export function buildDieGeometry(def: DieDefinition): DieGeometryData {
     const row = Math.floor(fi / cols);
     const cx = col * CELL + CELL / 2;
     const cy = row * CELL + CELL / 2;
-    layouts.push({ cx, cy, scale, polygon, corners: corners2, inradiusPx: (inradius - def.bevel) * scale });
+    layouts.push({ cx, cy, scale, polygon, corners: corners2, inradiusPx: (inradius - bevel) * scale });
 
     // Main face: triangle fan, flat normal.
     for (let i = 1; i < pts.length - 1; i++) {

@@ -42,8 +42,14 @@ export class DiceFactory {
    * meshes created earlier keep their old look, so recreate them afterwards.
    */
   setStyles(styles: DiceStyles): void {
-    for (const [type, a] of this.assets) {
+    for (const [type, a] of [...this.assets]) {
       if (sameStyle(this.styles[type], styles[type])) continue;
+      if (this.styles[type].bevel !== styles[type].bevel) {
+        // The bevel changes the mesh, collider and texture layout: rebuild on next use.
+        this.disposeAssets(a);
+        this.assets.delete(type);
+        continue;
+      }
       a.texture.dispose();
       a.texture = createDieTexture(a.def, a.atlas, styles[type]);
       a.texture.anisotropy = this.anisotropy;
@@ -51,11 +57,17 @@ export class DiceFactory {
     this.styles = styles;
   }
 
+  private disposeAssets(a: DieAssets): void {
+    a.geometry.dispose();
+    a.texture.dispose();
+    for (const t of Object.values(a.edgeTextures)) t.dispose();
+  }
+
   getAssets(type: DieType): DieAssets {
     let a = this.assets.get(type);
     if (!a) {
       const def = getDieDefinition(type);
-      const { geometry, hullPoints, atlas } = buildDieGeometry(def);
+      const { geometry, hullPoints, atlas } = buildDieGeometry(def, this.styles[type].bevel);
       const texture = createDieTexture(def, atlas, this.styles[type]);
       const edgeTextures: Record<EdgeVariant, CanvasTexture> = {
         min: createEdgeTexture(def, atlas, EDGE_STYLES.min.color),
@@ -122,11 +134,7 @@ export class DiceFactory {
   }
 
   dispose(): void {
-    for (const a of this.assets.values()) {
-      a.geometry.dispose();
-      a.texture.dispose();
-      for (const t of Object.values(a.edgeTextures)) t.dispose();
-    }
+    for (const a of this.assets.values()) this.disposeAssets(a);
     this.assets.clear();
   }
 }
