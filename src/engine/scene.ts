@@ -16,6 +16,7 @@ import {
   type Texture,
   type WebGLRenderer,
 } from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { CAMERA, TRAY } from './config';
 
@@ -51,6 +52,43 @@ function createFeltTexture(base: string): CanvasTexture {
   tex.wrapS = RepeatWrapping;
   tex.wrapT = RepeatWrapping;
   tex.repeat.set(5, 4);
+  return tex;
+}
+
+/** Procedural wood texture: warm base with long, slightly wavy grain streaks (grain runs along u). */
+function createWoodTexture(): CanvasTexture {
+  const w = 512;
+  const h = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('2D canvas not available');
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, '#5a3a22');
+  grad.addColorStop(0.5, '#6b4529');
+  grad.addColorStop(1, '#583820');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+  for (let i = 0; i < 140; i++) {
+    const y = Math.random() * h;
+    const amp = 1 + Math.random() * 3;
+    const freq = 0.004 + Math.random() * 0.01;
+    const phase = Math.random() * Math.PI * 2;
+    ctx.strokeStyle = Math.random() < 0.5 ? 'rgba(30,16,8,0.16)' : 'rgba(190,130,80,0.12)';
+    ctx.lineWidth = 0.5 + Math.random() * 1.6;
+    ctx.beginPath();
+    for (let x = 0; x <= w; x += 8) {
+      const yy = y + Math.sin(x * freq * Math.PI * 2 + phase) * amp;
+      if (x === 0) ctx.moveTo(x, yy);
+      else ctx.lineTo(x, yy);
+    }
+    ctx.stroke();
+  }
+  const tex = new CanvasTexture(canvas);
+  tex.colorSpace = SRGBColorSpace;
+  tex.wrapS = RepeatWrapping;
+  tex.wrapT = RepeatWrapping;
   return tex;
 }
 
@@ -103,14 +141,14 @@ export function createStage(renderer: WebGLRenderer): Stage {
   // --- Table and tray -----------------------------------------------------
   const table = new Mesh(
     track(new PlaneGeometry(120, 120)),
-    track(new MeshStandardMaterial({ color: '#2a2320', roughness: 0.85 })),
+    track(new MeshStandardMaterial({ color: '#1d1a1c', roughness: 0.9 })),
   );
   table.rotation.x = -Math.PI / 2;
   table.position.y = -0.31;
   table.receiveShadow = true;
   scene.add(table);
 
-  const feltTex = track(createFeltTexture('#1f4a3f'));
+  const feltTex = track(createFeltTexture('#1b5a47'));
   const floor = new Mesh(
     track(new BoxGeometry(TRAY.width, 0.3, TRAY.depth)),
     track(new MeshStandardMaterial({ map: feltTex, roughness: 0.95, metalness: 0 })),
@@ -119,13 +157,17 @@ export function createStage(renderer: WebGLRenderer): Stage {
   floor.receiveShadow = true;
   scene.add(floor);
 
-  const woodMat = track(new MeshStandardMaterial({ color: '#7a5233', roughness: 0.55, metalness: 0.05 }));
+  const woodTex = track(createWoodTexture());
+  const woodMat = track(
+    new MeshStandardMaterial({ map: woodTex, color: '#ffffff', roughness: 0.38, metalness: 0.05 }),
+  );
   const t = TRAY.rimThickness;
   const h = TRAY.rimHeight + 0.3;
   const rimY = h / 2 - 0.3;
-  const longGeo = track(new BoxGeometry(TRAY.width + 2 * t, h, t));
-  const shortGeo = track(new BoxGeometry(t, h, TRAY.depth));
-  const rims: [BoxGeometry, number, number][] = [
+  const bevel = 0.16;
+  const longGeo = track(new RoundedBoxGeometry(TRAY.width + 2 * t, h, t, 4, bevel));
+  const shortGeo = track(new RoundedBoxGeometry(t, h, TRAY.depth, 4, bevel));
+  const rims: [RoundedBoxGeometry, number, number][] = [
     [longGeo, 0, TRAY.depth / 2 + t / 2],
     [longGeo, 0, -TRAY.depth / 2 - t / 2],
     [shortGeo, TRAY.width / 2 + t / 2, 0],
@@ -137,6 +179,28 @@ export function createStage(renderer: WebGLRenderer): Stage {
     rim.castShadow = true;
     rim.receiveShadow = true;
     scene.add(rim);
+  }
+
+  // Thin brass inlay running around the felt, just inside the rim (visual only, flush with the felt).
+  const brassMat = track(new MeshStandardMaterial({ color: '#c9a45c', roughness: 0.3, metalness: 0.85 }));
+  const inset = 0.22;
+  const line = 0.07;
+  const iw = TRAY.width - 2 * inset;
+  const id = TRAY.depth - 2 * inset;
+  const hLine = track(new PlaneGeometry(iw, line));
+  const vLine = track(new PlaneGeometry(line, id));
+  const inlays: [PlaneGeometry, number, number][] = [
+    [hLine, 0, id / 2],
+    [hLine, 0, -id / 2],
+    [vLine, iw / 2, 0],
+    [vLine, -iw / 2, 0],
+  ];
+  for (const [geo, x, z] of inlays) {
+    const m = new Mesh(geo, brassMat);
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(x, 0.004, z);
+    m.receiveShadow = true;
+    scene.add(m);
   }
 
   // --- Camera -------------------------------------------------------------
