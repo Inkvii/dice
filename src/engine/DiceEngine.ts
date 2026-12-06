@@ -86,6 +86,8 @@ const GLOW_HOLD = 1.7;
 /** Render rate cap: physics runs at 60 Hz, so drawing faster (120 Hz displays) only burns GPU. */
 const MAX_FPS = 60;
 const FRAME_INTERVAL = 1000 / MAX_FPS;
+/** Seconds in the idle phase before the dice settle and the loop sleeps. */
+const IDLE_SLEEP_AFTER = 1;
 /** Device pixel ratio cap and total drawing-buffer pixel budget (MSAA is on, so this stays sharp). */
 const MAX_PIXEL_RATIO = 1.5;
 const MAX_PIXELS = 6_000_000;
@@ -155,6 +157,8 @@ export class DiceEngine {
   private paused = false;
   /** Forces one render even when the scene is otherwise static (resize, unpause). */
   private dirty = true;
+  /** Seconds spent in the idle phase; once the dice have settled into the hand the loop goes to sleep. */
+  private idleTime = 0;
 
   private listeners: Listeners = { phaseChange: new Set(), rollComplete: new Set() };
   private _phase: GamePhase = 'idle';
@@ -210,6 +214,8 @@ export class DiceEngine {
   private setPhase(phase: GamePhase): void {
     if (this._phase === phase) return;
     this._phase = phase;
+    this.idleTime = 0;
+    this.wake();
     this.emit('phaseChange', phase);
   }
 
@@ -346,6 +352,8 @@ export class DiceEngine {
   private rebuildDice(): void {
     const { physics, factory, stage } = this;
     if (!physics || !factory || !stage) return;
+    this.idleTime = 0;
+    this.wake();
     this.disposeDice();
     factory.setStyles(this.styles);
     this.configDirty = false;
@@ -490,7 +498,25 @@ export class DiceEngine {
   setPaused(paused: boolean): void {
     if (this.paused === paused) return;
     this.paused = paused;
+    this.markDirty();
+  }
+
+  /** Requests one more render and restarts the loop if it is asleep. */
+  private markDirty(): void {
     this.dirty = true;
+    this.wake();
+  }
+
+  /** Restarts the frame loop if it went to sleep. Safe to call at any time. */
+  private wake(): void {
+    if (this.rafId || this.disposed || !this.renderer) return;
+    this.lastTime = this.nextFrameTime = performance.now();
+    this.rafId = requestAnimationFrame(this.tick);
+  }
+
+  /** True once the idle dice have finished settling into the hand: nothing needs computing until the user interacts. */
+  private isIdleFrozen(): boolean {
+    return this._phase === 'idle' && this.idleTime > IDLE_SLEEP_AFTER;
   }
 
   /** True when nothing on screen can change until the user acts: the settled highlight has finished. */
@@ -501,18 +527,26 @@ export class DiceEngine {
   }
 
   private tick = (now: number): void => {
+    this.rafId = 0;
     if (this.disposed) return;
-    this.rafId = requestAnimationFrame(this.tick);
     // Cap the frame rate; small tolerance so a 60 Hz display never skips a frame.
-    if (now < this.nextFrameTime - 1) return;
+    if (now < this.nextFrameTime - 1) {
+      this.rafId = requestAnimationFrame(this.tick);
+      return;
+    }
     this.nextFrameTime = Math.max(this.nextFrameTime + FRAME_INTERVAL, now);
     const dt = Math.min((now - this.lastTime) / 1000, 0.1);
     this.lastTime = now;
-    if (this.paused || this.isStatic()) {
+    // Nothing can change until the user acts: render once if requested, then let the loop sleep
+    // (wake() restarts it on input, phase changes, resizes and config changes).
+    const resting = this.paused || this.isStatic() || this.isIdleFrozen();
+    if (resting) {
       if (!this.dirty) return;
     } else {
       this.time += dt;
+      if (this._phase === 'idle') this.idleTime += dt;
       this.update(dt);
+      this.rafId = requestAnimationFrame(this.tick);
     }
     this.dirty = false;
     if (this.renderer && this.stage) this.renderer.render(this.stage.scene, this.stage.camera);
@@ -823,7 +857,7 @@ export class DiceEngine {
     renderer.setPixelRatio(Math.max(1, Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO, budget)));
     renderer.setSize(w, h, false);
     stage.resize(w / h);
-    this.dirty = true;
+    this.markDirty();
   }
 
   /** Stops the loop and releases every GPU / physics / DOM resource. Idempotent. */
