@@ -8,7 +8,7 @@ import { ResultPopup } from './components/ResultPopup';
 import { RollModeToggle } from './components/RollModeToggle';
 import { SettingsButton } from './components/SettingsButton';
 import { SettingsPanel } from './components/SettingsPanel';
-import { DEFAULT_SCENE, SCENE_IDS, type SceneId } from './engine/config';
+import { DEFAULT_SCENE, type SceneId } from './engine/config';
 import { useDiceEngine } from './hooks/useDiceEngine';
 import { useCompositions } from './hooks/useCompositions';
 import { useEscapeKey } from './hooks/useEscapeKey';
@@ -49,10 +49,7 @@ export default function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [config, setConfig] = useState<DiceConfig>(() => ({ ...DEFAULT_DICE_CONFIG }));
   const [styles, setStyles] = useState<DiceStyles>(defaultStyles);
-  const [scene, setScene] = useState<SceneId>(() => {
-    const saved = localStorage.getItem('dice.scene');
-    return SCENE_IDS.find((id) => id === saved) ?? DEFAULT_SCENE;
-  });
+  const [scene, setScene] = useState<SceneId>(DEFAULT_SCENE);
   const [styleTarget, setStyleTarget] = useState<DieType | null>(null);
 
   const [rollMode, setRollMode] = useState<RollMode>('classic');
@@ -106,15 +103,6 @@ export default function App() {
     (historyOpen ? historyRef : gearRef).current?.focus();
   }, panel !== null && !result && !viewed && !styleTarget);
 
-  const onSceneChange = useCallback((id: SceneId) => {
-    setScene(id);
-    try {
-      localStorage.setItem('dice.scene', id);
-    } catch {
-      // Storage unavailable: the choice just is not remembered.
-    }
-  }, []);
-
   const onChange = useCallback((type: DieType, delta: 1 | -1) => {
     setConfig((c) => adjustConfig(c, type, delta));
   }, []);
@@ -150,7 +138,7 @@ export default function App() {
             <SettingsPanel id={panelId} open={settingsOpen} config={config}
               locked={locked}
               scene={scene}
-              onSceneChange={onSceneChange}
+              onSceneChange={setScene}
               onChange={onChange}
               onCustomize={setStyleTarget}
               onSave={(name) => addComposition(name, config, styles)}

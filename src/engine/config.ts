@@ -31,7 +31,7 @@ export const SCENES = {
 
 export type SceneId = keyof typeof SCENES;
 export const SCENE_IDS = Object.keys(SCENES) as SceneId[];
-export const DEFAULT_SCENE: SceneId = 'medium';
+export const DEFAULT_SCENE: SceneId = 'small';
 
 /** Aspect ratio (width / height) below which the portrait tray is used. */
 export const PORTRAIT_ASPECT = 0.85;
