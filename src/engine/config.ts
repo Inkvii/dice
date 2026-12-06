@@ -3,13 +3,35 @@
  * World units are roughly "die-sized" (a d6 edge is ~1.1 units).
  */
 
-/** Floor sizes for wide (desktop / landscape) and tall (phone portrait) screens. */
-const LAYOUTS = {
-  landscape: { width: 26, depth: 17.5, stemWidth: 12 },
-  portrait: { width: 14, depth: 22, stemWidth: 8 },
+export type TrayLayout = 'landscape' | 'portrait';
+
+/**
+ * Selectable scenes. Each has floor sizes for wide (desktop / landscape) and tall (phone portrait)
+ * screens. "Medium" is the full tray with the bounce wall; "Small" is a compact tray without it,
+ * so a few dice fill more of the screen.
+ */
+export const SCENES = {
+  medium: {
+    label: 'Medium',
+    trampoline: true,
+    layouts: {
+      landscape: { width: 26, depth: 17.5, stemWidth: 12 },
+      portrait: { width: 14, depth: 22, stemWidth: 8 },
+    },
+  },
+  small: {
+    label: 'Small',
+    trampoline: false,
+    layouts: {
+      landscape: { width: 13, depth: 9, stemWidth: 0 },
+      portrait: { width: 8.5, depth: 12, stemWidth: 0 },
+    },
+  },
 } as const;
 
-export type TrayLayout = keyof typeof LAYOUTS;
+export type SceneId = keyof typeof SCENES;
+export const SCENE_IDS = Object.keys(SCENES) as SceneId[];
+export const DEFAULT_SCENE: SceneId = 'medium';
 
 /** Aspect ratio (width / height) below which the portrait tray is used. */
 export const PORTRAIT_ASPECT = 0.85;
@@ -20,8 +42,8 @@ export const PORTRAIT_ASPECT = 0.85;
  */
 export const TRAY = {
   /** Inner size of the tray floor (x, z). */
-  width: LAYOUTS.landscape.width as number,
-  depth: LAYOUTS.landscape.depth as number,
+  width: SCENES.medium.layouts.landscape.width as number,
+  depth: SCENES.medium.layouts.landscape.depth as number,
   /** Height of the visible wooden rim. */
   rimHeight: 0.75,
   rimThickness: 0.55,
@@ -35,10 +57,12 @@ export const TRAY = {
  * and shoots dice towards the centre of the tray.
  */
 export const TRAMPOLINE = {
+  /** False in scenes without the bounce wall (width and depth are then 0). */
+  enabled: true as boolean,
   /** Inner width of the stem = width of the pad. */
-  width: LAYOUTS.landscape.stemWidth as number,
+  width: SCENES.medium.layouts.landscape.stemWidth as number,
   /** Depth of the stem = footprint of the pad (6 units long) tilted by 45°. */
-  depth: 6 * Math.SQRT1_2,
+  depth: 6 * Math.SQRT1_2 as number,
   /** Upward speed given to a die touching the pad; the horizontal part is aimed at the tray centre. */
   launchSpeed: 28,
   /** Random offset (± units) of the aim point around the tray centre. */
@@ -47,12 +71,17 @@ export const TRAMPOLINE = {
   cooldown: 0.5,
 };
 
-/** Switches the tray dimensions to the given layout. */
-export function applyTrayLayout(layout: TrayLayout): void {
-  const l = LAYOUTS[layout];
+const TRAMPOLINE_DEPTH = 6 * Math.SQRT1_2;
+
+/** Switches the tray dimensions to the given scene and layout. */
+export function applyTrayLayout(scene: SceneId, layout: TrayLayout): void {
+  const cfg = SCENES[scene];
+  const l = cfg.layouts[layout];
   TRAY.width = l.width;
   TRAY.depth = l.depth;
+  TRAMPOLINE.enabled = cfg.trampoline;
   TRAMPOLINE.width = l.stemWidth;
+  TRAMPOLINE.depth = cfg.trampoline ? TRAMPOLINE_DEPTH : 0;
 }
 
 /** Height of the 45° pad above the floor at depth z (only meaningful inside the stem). */
@@ -63,6 +92,7 @@ export function trampolineSurface(z: number): number {
 /** True when plan position (x, z) is inside the stem, shrunk by `margin`. */
 export function overTrampoline(x: number, z: number, margin = 0): boolean {
   return (
+    TRAMPOLINE.enabled &&
     Math.abs(x) <= TRAMPOLINE.width / 2 - margin &&
     z <= -TRAY.depth / 2 - margin &&
     z >= -TRAY.depth / 2 - TRAMPOLINE.depth

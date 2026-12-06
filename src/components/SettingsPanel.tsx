@@ -1,4 +1,5 @@
 import { useState, type FormEvent, type Ref } from 'react';
+import { SCENE_IDS, SCENES, type SceneId } from '../engine/config';
 import { DieChip } from './DieChip';
 import {
   countDice,
@@ -16,12 +17,14 @@ interface SettingsPanelProps {
   config: DiceConfig;
   /** True while dice are shaking / rolling / showing a result. */
   locked: boolean;
+  scene: SceneId;
+  onSceneChange: (scene: SceneId) => void;
   onChange: (type: DieType, delta: 1 | -1) => void;
   onSave: (name: string) => void;
   onCustomize: (type: DieType) => void;
 }
 
-export function SettingsPanel({ ref, id, open, config, locked, onChange, onSave, onCustomize }: SettingsPanelProps) {
+export function SettingsPanel({ ref, id, open, config, locked, scene, onSceneChange, onChange, onSave, onCustomize }: SettingsPanelProps) {
   const total = countDice(config);
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState('');
@@ -51,6 +54,21 @@ export function SettingsPanel({ ref, id, open, config, locked, onChange, onSave,
           {total} / {MAX_DICE_TOTAL}
         </span>
       </div>
+      <label className="settings-scene">
+        <span className="settings-scene__label">Scene</span>
+        <select
+          className="settings-scene__select"
+          value={scene}
+          disabled={locked}
+          onChange={(e) => onSceneChange(e.target.value as SceneId)}
+        >
+          {SCENE_IDS.map((id) => (
+            <option key={id} value={id}>
+              {SCENES[id].label}
+            </option>
+          ))}
+        </select>
+      </label>
       <ul className="settings-panel__list">
         {DIE_TYPES.map((type) => {
           const count = config[type];

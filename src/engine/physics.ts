@@ -24,7 +24,7 @@ export class Physics {
     this.world = new RAPIER.World({ x: 0, y: PHYSICS.gravity, z: 0 });
     this.world.timestep = PHYSICS.timestep;
     this.createTray();
-    this.createTrampoline();
+    if (TRAMPOLINE.enabled) this.createTrampoline();
   }
 
   private createTray() {
@@ -55,6 +55,16 @@ export class Physics {
         ground,
       );
     wall(0, hd + t, hw + 2 * t, t);
+    if (!TRAMPOLINE.enabled) {
+      wall(0, -hd - t, hw + 2 * t, t);
+      wall(hw + t, 0, t, hd + 2 * t);
+      wall(-hw - t, 0, t, hd + 2 * t);
+      this.world.createCollider(
+        RAPIER.ColliderDesc.cuboid(hw + 2 * t, t, hd + 2 * t).setTranslation(0, H + t, 0),
+        ground,
+      );
+      return;
+    }
     // Far wall with a gap for the trampoline stem.
     const gap = TRAMPOLINE.width / 2;
     const segHalf = (hw + 2 * t - gap) / 2;

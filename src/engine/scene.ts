@@ -212,13 +212,16 @@ export function createStage(renderer: WebGLRenderer): Stage {
   floor.receiveShadow = true;
   scene.add(floor);
 
+  const hasStem = TRAMPOLINE.enabled;
   const sw = TRAMPOLINE.width;
   const sd = TRAMPOLINE.depth;
-  const stemFloor = new Mesh(floor.geometry.clone().scale(sw / TRAY.width, 1, sd / TRAY.depth), floor.material);
-  track(stemFloor.geometry);
-  stemFloor.position.set(0, -0.15, -TRAY.depth / 2 - sd / 2);
-  stemFloor.receiveShadow = true;
-  scene.add(stemFloor);
+  if (hasStem) {
+    const stemFloor = new Mesh(floor.geometry.clone().scale(sw / TRAY.width, 1, sd / TRAY.depth), floor.material);
+    track(stemFloor.geometry);
+    stemFloor.position.set(0, -0.15, -TRAY.depth / 2 - sd / 2);
+    stemFloor.receiveShadow = true;
+    scene.add(stemFloor);
+  }
 
   const woodTex = track(createWoodTexture());
   const woodMat = track(
@@ -239,14 +242,20 @@ export function createStage(renderer: WebGLRenderer): Stage {
   const segX = sw / 2 + segW / 2 - t / 2 + t / 2; // inner end at the stem opening, outer end at the corner
   const rims: [RoundedBoxGeometry, number, number][] = [
     [longGeo, 0, hd + t / 2],
-    [segGeo, segX, -hd - t / 2],
-    [segGeo, -segX, -hd - t / 2],
     [shortGeo, hw + t / 2, 0],
     [shortGeo, -hw - t / 2, 0],
-    [stemSideGeo, sw / 2 + t / 2, -hd - (sd - t) / 2 - t / 2 + t / 2 - t / 2],
-    [stemSideGeo, -sw / 2 - t / 2, -hd - (sd - t) / 2 - t / 2 + t / 2 - t / 2],
-    [stemBackGeo, 0, -hd - sd - t / 2],
   ];
+  if (hasStem) {
+    rims.push(
+      [segGeo, segX, -hd - t / 2],
+      [segGeo, -segX, -hd - t / 2],
+      [stemSideGeo, sw / 2 + t / 2, -hd - (sd - t) / 2 - t / 2 + t / 2 - t / 2],
+      [stemSideGeo, -sw / 2 - t / 2, -hd - (sd - t) / 2 - t / 2 + t / 2 - t / 2],
+      [stemBackGeo, 0, -hd - sd - t / 2],
+    );
+  } else {
+    rims.push([longGeo, 0, -hd - t / 2]);
+  }
   for (const [geo, x, z] of rims) {
     const rim = new Mesh(geo, woodMat);
     rim.position.set(x, rimY, z);
@@ -280,37 +289,39 @@ export function createStage(renderer: WebGLRenderer): Stage {
     scene.add(m);
   }
 
-  // Trampoline: a wooden 45° wedge filling the stem, topped by a brass-framed red square pad.
-  const wedgeShape = new Shape();
-  wedgeShape.moveTo(0, 0);
-  wedgeShape.lineTo(sd, 0);
-  wedgeShape.lineTo(sd, sd);
-  wedgeShape.closePath();
-  // Shape x -> world -z (depth into the stem), shape y -> world y, extrusion -> world x.
-  const wedgeGeo = track(new ExtrudeGeometry(wedgeShape, { depth: sw, bevelEnabled: false }));
-  wedgeGeo.rotateY(Math.PI / 2);
-  wedgeGeo.translate(-sw / 2, 0, -hd);
-  const wedge = new Mesh(wedgeGeo, woodMat);
-  wedge.castShadow = true;
-  wedge.receiveShadow = true;
-  scene.add(wedge);
+  if (hasStem) {
+    // Trampoline: a wooden 45° wedge filling the stem, topped by a brass-framed red square pad.
+    const wedgeShape = new Shape();
+    wedgeShape.moveTo(0, 0);
+    wedgeShape.lineTo(sd, 0);
+    wedgeShape.lineTo(sd, sd);
+    wedgeShape.closePath();
+    // Shape x -> world -z (depth into the stem), shape y -> world y, extrusion -> world x.
+    const wedgeGeo = track(new ExtrudeGeometry(wedgeShape, { depth: sw, bevelEnabled: false }));
+    wedgeGeo.rotateY(Math.PI / 2);
+    wedgeGeo.translate(-sw / 2, 0, -hd);
+    const wedge = new Mesh(wedgeGeo, woodMat);
+    wedge.castShadow = true;
+    wedge.receiveShadow = true;
+    scene.add(wedge);
 
-  const slope = Math.hypot(sd, sd);
-  const padTex = track(createPadTexture('BOUNCE WALL', sw - 0.5, slope - 0.5));
-  const padMat = track(new MeshStandardMaterial({ map: padTex, roughness: 0.35, metalness: 0.05, emissive: '#5a0f08' }));
-  const frameGeo = track(new BoxGeometry(sw + 0.1, 0.1, slope + 0.05));
-  const padGeo = track(new BoxGeometry(sw - 0.5, 0.1, slope - 0.5));
-  const nrm = Math.SQRT1_2; // surface normal (0, n, n)
-  for (const [geo, mat, off] of [
-    [frameGeo, brassMat, 0.05],
-    [padGeo, padMat, 0.1],
-  ] as const) {
-    const m = new Mesh(geo, mat);
-    m.rotation.x = Math.PI / 4;
-    m.position.set(0, sd / 2 + off * nrm, -hd - sd / 2 + off * nrm);
-    m.castShadow = true;
-    m.receiveShadow = true;
-    scene.add(m);
+    const slope = Math.hypot(sd, sd);
+    const padTex = track(createPadTexture('BOUNCE WALL', sw - 0.5, slope - 0.5));
+    const padMat = track(new MeshStandardMaterial({ map: padTex, roughness: 0.35, metalness: 0.05, emissive: '#5a0f08' }));
+    const frameGeo = track(new BoxGeometry(sw + 0.1, 0.1, slope + 0.05));
+    const padGeo = track(new BoxGeometry(sw - 0.5, 0.1, slope - 0.5));
+    const nrm = Math.SQRT1_2; // surface normal (0, n, n)
+    for (const [geo, mat, off] of [
+      [frameGeo, brassMat, 0.05],
+      [padGeo, padMat, 0.1],
+    ] as const) {
+      const m = new Mesh(geo, mat);
+      m.rotation.x = Math.PI / 4;
+      m.position.set(0, sd / 2 + off * nrm, -hd - sd / 2 + off * nrm);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      scene.add(m);
+    }
   }
 
   // --- Camera -------------------------------------------------------------

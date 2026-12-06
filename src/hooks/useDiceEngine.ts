@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import type { SceneId } from '../engine/config';
 import { DiceEngine } from '../engine/DiceEngine';
 import type { DiceConfig, DiceStyles, GamePhase, RollResult } from '../engine/types';
 
@@ -27,6 +28,7 @@ export function useDiceEngine(
   canvasRef: RefObject<HTMLCanvasElement | null>,
   config: DiceConfig,
   styles: DiceStyles,
+  scene: SceneId,
   /** Stops simulating / rendering while the scene is covered (e.g. by a modal). */
   paused = false,
 ): DiceEngineState {
@@ -77,6 +79,10 @@ export function useDiceEngine(
   useEffect(() => {
     engineRef.current?.setDiceStyles(styles);
   }, [styles]);
+
+  useEffect(() => {
+    engineRef.current?.setScene(scene);
+  }, [scene, ready]);
 
   useEffect(() => {
     engineRef.current?.setPaused(paused);

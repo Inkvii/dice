@@ -8,6 +8,7 @@ import { ResultPopup } from './components/ResultPopup';
 import { RollModeToggle } from './components/RollModeToggle';
 import { SettingsButton } from './components/SettingsButton';
 import { SettingsPanel } from './components/SettingsPanel';
+import { DEFAULT_SCENE, SCENE_IDS, type SceneId } from './engine/config';
 import { useDiceEngine } from './hooks/useDiceEngine';
 import { useCompositions } from './hooks/useCompositions';
 import { useEscapeKey } from './hooks/useEscapeKey';
@@ -48,6 +49,10 @@ export default function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [config, setConfig] = useState<DiceConfig>(() => ({ ...DEFAULT_DICE_CONFIG }));
   const [styles, setStyles] = useState<DiceStyles>(defaultStyles);
+  const [scene, setScene] = useState<SceneId>(() => {
+    const saved = localStorage.getItem('dice.scene');
+    return SCENE_IDS.find((id) => id === saved) ?? DEFAULT_SCENE;
+  });
   const [styleTarget, setStyleTarget] = useState<DieType | null>(null);
 
   const [rollMode, setRollMode] = useState<RollMode>('classic');
@@ -65,6 +70,7 @@ export default function App() {
     canvasRef,
     config,
     styles,
+    scene,
     styleTarget !== null || viewed !== null,
   );
   const recorded = useRef<typeof result>(null);
@@ -83,6 +89,8 @@ export default function App() {
   const historyId = useId();
   const historyRef = useRef<HTMLButtonElement>(null);
   const locked = phase !== 'idle';
+  // Lets the user abort a mistaken throw: the dice go back to the hand and nothing is recorded.
+  const canStop = phase === 'rolling' || (phase === 'settled' && !result);
 
   const closeSettings = useCallback((event: PointerEvent) => {
     // The listener runs in the capture phase on document, before the canvas
@@ -97,6 +105,15 @@ export default function App() {
     setPanel(null);
     (historyOpen ? historyRef : gearRef).current?.focus();
   }, panel !== null && !result && !viewed && !styleTarget);
+
+  const onSceneChange = useCallback((id: SceneId) => {
+    setScene(id);
+    try {
+      localStorage.setItem('dice.scene', id);
+    } catch {
+      // Storage unavailable: the choice just is not remembered.
+    }
+  }, []);
 
   const onChange = useCallback((type: DieType, delta: 1 | -1) => {
     setConfig((c) => adjustConfig(c, type, delta));
@@ -132,6 +149,8 @@ export default function App() {
           <div className="settings-panels">
             <SettingsPanel id={panelId} open={settingsOpen} config={config}
               locked={locked}
+              scene={scene}
+              onSceneChange={onSceneChange}
               onChange={onChange}
               onCustomize={setStyleTarget}
               onSave={(name) => addComposition(name, config, styles)}
@@ -164,6 +183,15 @@ export default function App() {
             onRemove={removeComposition}
           />
         </div>
+
+        {canStop && (
+          <button type="button" className="stop-roll" onClick={resetToHand}>
+            <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor" />
+            </svg>
+            Stop roll
+          </button>
+        )}
 
         {hint && (
           <p className={`hint hint--${phase}`} aria-live="polite">

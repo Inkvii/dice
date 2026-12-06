@@ -16,11 +16,13 @@ import {
 } from 'three';
 import {
   applyTrayLayout,
+  DEFAULT_SCENE,
   HAND,
   overTrampoline,
   PHYSICS,
   PORTRAIT_ASPECT,
   REST,
+  type SceneId,
   THROW,
   TRAMPOLINE,
   trampolineSurface,
@@ -169,6 +171,9 @@ export class DiceEngine {
   /** Tray layout the stage / physics were built for, and the one the screen wants. */
   private layout: TrayLayout = 'landscape';
   private wantedLayout: TrayLayout = 'landscape';
+  /** Scene the stage / physics were built for, and the one the user picked. */
+  private scene: SceneId = DEFAULT_SCENE;
+  private wantedScene: SceneId = DEFAULT_SCENE;
   private dice: DieInstance[] = [];
   private nextId = 1;
   private clusterRadius = 0;
@@ -230,7 +235,8 @@ export class DiceEngine {
       if (this.disposed) return;
       this.wantedLayout = this.screenLayout();
       this.layout = this.wantedLayout;
-      applyTrayLayout(this.layout);
+      this.scene = this.wantedScene;
+      applyTrayLayout(this.scene, this.layout);
 
       const renderer = new WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
       renderer.outputColorSpace = SRGBColorSpace;
@@ -283,6 +289,18 @@ export class DiceEngine {
     if (this._phase === 'idle' && this.physics) this.rebuildDice();
   }
 
+  /** Selects the scene (tray size, camera, bounce wall). Applied immediately while idle, otherwise on the next resetToHand(). */
+  setScene(scene: SceneId): void {
+    if (this.wantedScene === scene) return;
+    this.wantedScene = scene;
+    if (this._phase === 'idle' && this.physics) this.rebuildWorld();
+  }
+
+  /** True when the stage / physics do not match the wanted scene and layout. */
+  private needsRebuild(): boolean {
+    return this.wantedLayout !== this.layout || this.wantedScene !== this.scene;
+  }
+
   /** Brings the dice back into the hand (after a roll). */
   resetToHand(): void {
     if (!this.physics) return;
@@ -290,7 +308,7 @@ export class DiceEngine {
     this.highlightTime = -1;
     this.lastResult = null;
     this.handTarget.copy(this.handRest);
-    if (this.wantedLayout !== this.layout) {
+    if (this.needsRebuild()) {
       this.rebuildWorld();
     } else if (this.configDirty) {
       this.rebuildDice();
@@ -331,7 +349,8 @@ export class DiceEngine {
     this.stage.dispose();
     this.physics.dispose();
     this.layout = this.wantedLayout;
-    applyTrayLayout(this.layout);
+    this.scene = this.wantedScene;
+    applyTrayLayout(this.scene, this.layout);
     this.stage = createStage(renderer);
     this.physics = new Physics();
     this.handPos.set(0, HAND.height, 0);
@@ -849,7 +868,7 @@ export class DiceEngine {
     const h = Math.max(1, container.clientHeight);
     this.wantedLayout = w / h < PORTRAIT_ASPECT ? 'portrait' : 'landscape';
     // Switch the tray right away while idle; mid-roll it waits for resetToHand().
-    if (this.wantedLayout !== this.layout && this._phase === 'idle') {
+    if (this.needsRebuild() && this._phase === 'idle') {
       this.rebuildWorld();
       return;
     }
