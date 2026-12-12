@@ -23,8 +23,8 @@ export const SCENES = {
     label: 'Small',
     trampoline: false,
     layouts: {
-      landscape: { width: 13, depth: 9, stemWidth: 0 },
-      portrait: { width: 8.5, depth: 12, stemWidth: 0 },
+      landscape: { width: 14.95, depth: 10.35, stemWidth: 0 },
+      portrait: { width: 9.8, depth: 13.8, stemWidth: 0 },
     },
   },
 } as const;

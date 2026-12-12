@@ -802,6 +802,16 @@ button {
   color: var(--text-dim);
 }
 
+.style-modal__default {
+  padding-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 .die-preview {
   display: block;
   width: 100%;

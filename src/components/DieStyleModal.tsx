@@ -6,7 +6,9 @@ import { DiePreview } from './DiePreview';
 interface DieStyleModalProps {
   type: DieType;
   style: DieStyle;
-  onConfirm: (style: DieStyle) => void;
+  /** True when the current style is the stored default for this die type. */
+  isDefault: boolean;
+  onConfirm: (style: DieStyle, asDefault: boolean) => void;
   onCancel: () => void;
 }
 
@@ -26,8 +28,9 @@ const SLIDER_FIELDS: readonly { key: SliderKey; label: string; min: number; max:
   { key: 'clearcoatRoughness', label: 'Coat roughness', min: 0, max: 1 },
 ];
 
-export function DieStyleModal({ type, style, onConfirm, onCancel }: DieStyleModalProps) {
+export function DieStyleModal({ type, style, isDefault, onConfirm, onCancel }: DieStyleModalProps) {
   const [draft, setDraft] = useState<DieStyle>(style);
+  const [asDefault, setAsDefault] = useState(isDefault);
   useEscapeKey(onCancel);
 
   return (
@@ -70,6 +73,11 @@ export function DieStyleModal({ type, style, onConfirm, onCancel }: DieStyleModa
           ))}
         </div>
 
+        <label className="style-modal__default">
+          <input type="checkbox" checked={asDefault} onChange={(e) => setAsDefault(e.target.checked)} />
+          <span>Use as default {type} appearance</span>
+        </label>
+
         <div className="style-modal__actions">
           <button type="button" className="save-form__btn" onClick={() => setDraft(defaultStyle(type))}>
             Reset
@@ -78,7 +86,7 @@ export function DieStyleModal({ type, style, onConfirm, onCancel }: DieStyleModa
           <button type="button" className="save-form__btn" onClick={onCancel}>
             Cancel
           </button>
-          <button type="button" className="save-form__btn save-form__btn--primary" onClick={() => onConfirm(draft)}>
+          <button type="button" className="save-form__btn save-form__btn--primary" onClick={() => onConfirm(draft, asDefault)}>
             Apply
           </button>
         </div>

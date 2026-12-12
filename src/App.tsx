@@ -11,12 +11,12 @@ import { SettingsPanel } from './components/SettingsPanel';
 import { DEFAULT_SCENE, type SceneId } from './engine/config';
 import { useDiceEngine } from './hooks/useDiceEngine';
 import { useCompositions } from './hooks/useCompositions';
+import { clearDefaultStyle, isStoredDefault, loadDefaultStyles, saveDefaultStyle } from './hooks/defaultStyles';
 import { useEscapeKey } from './hooks/useEscapeKey';
 import { useOnClickOutside } from './hooks/useOnClickOutside';
 import {
   countDice,
   DEFAULT_DICE_CONFIG,
-  defaultStyles,
   isSingleType,
   MAX_DICE_PER_TYPE,
   MAX_DICE_TOTAL,
@@ -48,7 +48,7 @@ function adjustConfig(config: DiceConfig, type: DieType, delta: 1 | -1): DiceCon
 export default function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [config, setConfig] = useState<DiceConfig>(() => ({ ...DEFAULT_DICE_CONFIG }));
-  const [styles, setStyles] = useState<DiceStyles>(defaultStyles);
+  const [styles, setStyles] = useState<DiceStyles>(loadDefaultStyles);
   const [scene, setScene] = useState<SceneId>(DEFAULT_SCENE);
   const [styleTarget, setStyleTarget] = useState<DieType | null>(null);
 
@@ -194,7 +194,10 @@ export default function App() {
           type={styleTarget}
           style={styles[styleTarget]}
           onCancel={() => setStyleTarget(null)}
-          onConfirm={(style: DieStyle) => {
+          isDefault={isStoredDefault(styleTarget, styles[styleTarget])}
+          onConfirm={(style: DieStyle, asDefault: boolean) => {
+            if (asDefault) saveDefaultStyle(styleTarget, style);
+            else if (isStoredDefault(styleTarget, styles[styleTarget])) clearDefaultStyle(styleTarget);
             setStyles((all) => ({ ...all, [styleTarget]: style }));
             setStyleTarget(null);
           }}
