@@ -120,9 +120,17 @@ export const HAND = {
   restZ: 2.2,
   /** Positional / rotational jitter per unit of hand speed. */
   jitterPos: 0.035,
-  jitterRot: 0.9,
   /** Max shake strength (hand speed is clamped to this for jitter). */
   maxShakeSpeed: 30,
+  /** Seconds of hand movement examined for circular motion. */
+  circleWindow: 0.7,
+  /** Minimum mean radius (world units) of the path to count as a circle. */
+  circleMinRadius: 0.5,
+  /** Minimum total angle (rad) swept around the path's centre within the window. */
+  circleMinAngle: 1.8,
+  /** Die spin = hand angular speed × this gain, clamped to circleMaxSpin (rad/s). */
+  circleSpinGain: 1.5,
+  circleMaxSpin: 16,
 } as const;
 
 export const PHYSICS = {
@@ -156,6 +164,8 @@ export const THROW = {
   /** Random angular velocity range (rad/s). */
   minSpin: 10,
   maxSpin: 22,
+  /** Random spin added on top of the direction-driven roll, as a fraction of the roll speed. */
+  spinRandomness: 0.25,
 } as const;
 
 export const REST = {

@@ -66,7 +66,6 @@ interface DieInstance {
   pos: Vector3;
   rot: Quaternion;
   /** Slow tumble in the hand. */
-  spinAxis: Vector3;
   phase: number;
   /** Previous physics pose, for render interpolation. */
   prevPos: Vector3;
@@ -101,7 +100,7 @@ const DIE_WALL_MARGIN = 1.15;
 const _v = new Vector3();
 const _v2 = new Vector3();
 const _q = new Quaternion();
-const _q2 = new Quaternion();
+const _up = new Vector3(0, 1, 0);
 const _e = new Euler();
 const _ndc = new Vector2();
 
@@ -184,6 +183,10 @@ export class DiceEngine {
   private readonly handTarget = new Vector3(0, HAND.height, 0);
   private readonly handRest = new Vector3(0, HAND.height, 0);
   private handSpeed = 0;
+  /** Recent hand positions (plan view) used to detect circular motion. */
+  private readonly handTrail: { t: number; x: number; z: number }[] = [];
+  /** Smoothed spin (rad/s about the vertical axis) applied to held dice while the hand circles. */
+  private circleSpin = 0;
   private readonly velocity = new VelocityTracker(THROW.velocityWindowMs);
   private readonly raycaster = new Raycaster();
   private readonly handPlane = new Plane(new Vector3(0, 1, 0), -HAND.height);
@@ -408,7 +411,6 @@ export class DiceEngine {
         slot,
         pos,
         rot,
-        spinAxis: randomUnitVector(new Vector3()),
         phase: Math.random() * 100,
         prevPos: pos.clone(),
         prevRot: rot.clone(),
@@ -483,6 +485,11 @@ export class DiceEngine {
       vz = (dz / len) * THROW.minHorizontalSpeed;
     }
 
+    // Final horizontal speed / direction (after clamping or the gentle toss).
+    const finalSpeed = Math.hypot(vx, vz) || 1;
+    const rollX = vz / finalSpeed;
+    const rollZ = -vx / finalSpeed;
+
     for (const d of this.dice) {
       d.appear = 1;
       d.mesh.scale.setScalar(1);
@@ -497,8 +504,11 @@ export class DiceEngine {
         },
         true,
       );
-      randomUnitVector(_v).multiplyScalar(MathUtils.randFloat(THROW.minSpin, THROW.maxSpin));
-      d.body.setAngvel(_v, true);
+      // Roll along the throw direction (ω = up × v̂), with a bit of random wobble per die.
+      const spin = MathUtils.lerp(THROW.minSpin, THROW.maxSpin, Math.min(1, finalSpeed / THROW.maxHorizontalSpeed));
+      _v.set(rollX, 0, rollZ).multiplyScalar(spin * MathUtils.randFloat(0.85, 1.15));
+      _v2.copy(randomUnitVector(_v2)).multiplyScalar(spin * THROW.spinRandomness);
+      d.body.setAngvel(_v.add(_v2), true);
       d.prevPos.copy(d.pos);
       d.prevRot.copy(d.rot);
       d.restTime = 0;
@@ -605,6 +615,58 @@ export class DiceEngine {
     if (this.highlightTime >= 0) this.updateHighlight(dt);
   }
 
+  /**
+   * Detects circular hand motion over the last moments and returns the (smoothed) spin rate for the held dice:
+   * positive = counter-clockwise seen from above. Zero while idle or when the path is not circular.
+   */
+  private updateCircling(dt: number, shaking: boolean): number {
+    const trail = this.handTrail;
+    let target = 0;
+    if (shaking) {
+      const now = this.time;
+      trail.push({ t: now, x: this.handPos.x, z: this.handPos.z });
+      while (trail.length > 2 && now - trail[0].t > HAND.circleWindow) trail.shift();
+      if (trail.length >= 8 && now - trail[0].t > HAND.circleWindow * 0.6) {
+        let cx = 0;
+        let cz = 0;
+        for (const p of trail) {
+          cx += p.x;
+          cz += p.z;
+        }
+        cx /= trail.length;
+        cz /= trail.length;
+        // Signed angle swept around the centroid, and the spread of the radius.
+        let swept = 0;
+        let rSum = 0;
+        let r2Sum = 0;
+        for (let i = 0; i < trail.length; i++) {
+          const ax = trail[i].x - cx;
+          const az = trail[i].z - cz;
+          const r = Math.hypot(ax, az);
+          rSum += r;
+          r2Sum += r * r;
+          if (i + 1 < trail.length) {
+            const bx = trail[i + 1].x - cx;
+            const bz = trail[i + 1].z - cz;
+            swept += Math.atan2(ax * bz - az * bx, ax * bx + az * bz);
+          }
+        }
+        const meanR = rSum / trail.length;
+        const stdR = Math.sqrt(Math.max(0, r2Sum / trail.length - meanR * meanR));
+        const span = trail[trail.length - 1].t - trail[0].t;
+        // Angle is measured in the x/z plane, where +angle is clockwise seen from above; flip for CCW-positive.
+        if (meanR > HAND.circleMinRadius && stdR < meanR * 0.6 && Math.abs(swept) > HAND.circleMinAngle && span > 0) {
+          target = MathUtils.clamp((-swept / span) * HAND.circleSpinGain, -HAND.circleMaxSpin, HAND.circleMaxSpin);
+        }
+      }
+    } else if (trail.length > 0) {
+      trail.length = 0;
+    }
+    this.circleSpin += (target - this.circleSpin) * (1 - Math.exp(-8 * dt));
+    if (!shaking && Math.abs(this.circleSpin) < 0.01) this.circleSpin = 0;
+    return this.circleSpin;
+  }
+
   /** Idle / shaking: the dice are kinematic and follow the (smoothed) hand. */
   private updateHand(dt: number): void {
     const shaking = this._phase === 'shaking';
@@ -616,7 +678,9 @@ export class DiceEngine {
     // Smooth the speed so the jitter strength does not flicker.
     this.handSpeed += (instSpeed - this.handSpeed) * (1 - Math.exp(-10 * dt));
 
-    const shake = shaking ? MathUtils.clamp(this.handSpeed / HAND.maxShakeSpeed, 0, 1) : 0;
+    const spin = this.updateCircling(dt, shaking);
+    if (Math.abs(spin) > 0.01) _q.setFromAxisAngle(_up, spin * dt);
+
     const t = this.time;
     const slotK = 1 - Math.exp(-HAND.slotRate * dt);
     const limitX = TRAY.width / 2 - DIE_WALL_MARGIN;
@@ -639,16 +703,8 @@ export class DiceEngine {
       _v.z = MathUtils.clamp(_v.z, -limitZ, limitZ);
       d.pos.lerp(_v, shaking ? Math.min(1, slotK * 2) : slotK);
 
-      // Rotation: steady tumble, faster and jittery while shaking.
-      const spinRate = shaking ? 1.5 + 9 * shake : 0.45;
-      _q.setFromAxisAngle(d.spinAxis, spinRate * dt);
-      d.rot.premultiply(_q);
-      if (shaking && shake > 0.01) {
-        const j = HAND.jitterRot * shake * dt * 6;
-        _e.set(Math.sin(t * 31 + p) * j, Math.sin(t * 27 + p * 2) * j, Math.sin(t * 35 + p * 3) * j);
-        d.rot.premultiply(_q2.setFromEuler(_e));
-      }
-      d.rot.normalize();
+      // Dice only rotate while the hand moves in circles; otherwise they keep their orientation.
+      if (Math.abs(spin) > 0.01) d.rot.premultiply(_q).normalize();
 
       d.appear = Math.min(1, d.appear + dt * 4);
       const s = d.appear < 1 ? MathUtils.smootherstep(d.appear, 0, 1) : 1;
