@@ -720,6 +720,11 @@ button {
 .settings-buttons {
   display: flex;
   gap: 10px;
+  /* Non-clickable margin around the buttons so a near-miss doesn't hit the canvas
+     (and pick up / throw the dice). Negative margin keeps the layout unchanged. */
+  pointer-events: auto;
+  padding: 28px;
+  margin: -28px -28px -28px 0;
 }
 
 .settings-panels {
