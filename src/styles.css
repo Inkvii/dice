@@ -627,7 +627,8 @@ button {
 .result-card__actions {
   margin-top: 18px;
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: stretch;
   gap: 10px;
 }
 
@@ -639,7 +640,6 @@ button {
 }
 
 .btn--secondary {
-  min-width: 0;
   background: rgb(255 255 255 / 0.08);
   border: 1px solid var(--glass-border);
 }
