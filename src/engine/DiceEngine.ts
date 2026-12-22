@@ -106,6 +106,8 @@ const _v = new Vector3();
 const _v2 = new Vector3();
 const _q = new Quaternion();
 const _up = new Vector3(0, 1, 0);
+const _right = new Vector3(1, 0, 0);
+const _q2 = new Quaternion();
 const _e = new Euler();
 const _ndc = new Vector2();
 
@@ -693,7 +695,12 @@ export class DiceEngine {
     this.handSpeed += (instSpeed - this.handSpeed) * (1 - Math.exp(-10 * dt));
 
     const spin = this.updateCircling(dt, shaking);
-    if (Math.abs(spin) > 0.01) _q.setFromAxisAngle(_up, spin * dt);
+    if (Math.abs(spin) > 0.01) {
+      _q.setFromAxisAngle(_up, spin * dt);
+      // Add a little forward tumble (top edge rolling away from the camera) while spinning.
+      _q2.setFromAxisAngle(_right, -Math.abs(spin) * HAND.circleForwardRoll * dt);
+      _q.premultiply(_q2);
+    }
 
     const t = this.time;
     const slotK = 1 - Math.exp(-HAND.slotRate * dt);
@@ -705,7 +712,7 @@ export class DiceEngine {
       // Target position: slot in the hand + bobbing (idle) or jitter (shaking).
       _v.copy(this.handPos).add(d.slot);
       if (shaking) {
-        const amp = 0.06 + HAND.jitterPos * Math.min(this.handSpeed, HAND.maxShakeSpeed);
+        const amp = 0.03 + HAND.jitterPos * Math.min(this.handSpeed, HAND.maxShakeSpeed);
         _v.x += amp * (Math.sin(t * 23 + p) * 0.6 + Math.sin(t * 37 + p * 1.7) * 0.4);
         _v.y += amp * 0.8 * (Math.sin(t * 29 + p * 2.3) * 0.6 + Math.sin(t * 41 + p * 0.7) * 0.4);
         _v.z += amp * (Math.sin(t * 19 + p * 3.1) * 0.6 + Math.sin(t * 43 + p * 1.3) * 0.4);

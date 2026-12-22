@@ -119,7 +119,7 @@ export const HAND = {
   /** Preferred resting spot of the hand (z > 0 is towards the camera). */
   restZ: 2.2,
   /** Positional / rotational jitter per unit of hand speed. */
-  jitterPos: 0.035,
+  jitterPos: 0.018,
   /** Max shake strength (hand speed is clamped to this for jitter). */
   maxShakeSpeed: 30,
   /** Seconds of hand movement examined for circular motion. */
@@ -131,6 +131,8 @@ export const HAND = {
   /** Die spin = hand angular speed × this gain, clamped to circleMaxSpin (rad/s). */
   circleSpinGain: 1.5,
   circleMaxSpin: 16,
+  /** Extra forward tumble (about the x axis) while spinning, as a fraction of the spin rate. */
+  circleForwardRoll: 0.75,
 } as const;
 
 export const PHYSICS = {
