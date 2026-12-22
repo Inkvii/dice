@@ -57,7 +57,7 @@ function createFeltTexture(base: string): CanvasTexture {
   return tex;
 }
 
-/** Procedural wood texture: warm base with long, slightly wavy grain streaks (grain runs along u). */
+/** Procedural wood texture: dark brown base with long, slightly wavy grain streaks (grain runs along u). */
 function createWoodTexture(): CanvasTexture {
   const w = 512;
   const h = 256;
@@ -67,9 +67,9 @@ function createWoodTexture(): CanvasTexture {
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('2D canvas not available');
   const grad = ctx.createLinearGradient(0, 0, 0, h);
-  grad.addColorStop(0, '#5a3a22');
-  grad.addColorStop(0.5, '#6b4529');
-  grad.addColorStop(1, '#583820');
+  grad.addColorStop(0, '#3a2416');
+  grad.addColorStop(0.5, '#46301f');
+  grad.addColorStop(1, '#331f13');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, w, h);
   for (let i = 0; i < 140; i++) {
@@ -77,7 +77,7 @@ function createWoodTexture(): CanvasTexture {
     const amp = 1 + Math.random() * 3;
     const freq = 0.004 + Math.random() * 0.01;
     const phase = Math.random() * Math.PI * 2;
-    ctx.strokeStyle = Math.random() < 0.5 ? 'rgba(30,16,8,0.16)' : 'rgba(190,130,80,0.12)';
+    ctx.strokeStyle = Math.random() < 0.5 ? 'rgba(15,8,3,0.22)' : 'rgba(160,115,80,0.12)';
     ctx.lineWidth = 0.5 + Math.random() * 1.6;
     ctx.beginPath();
     for (let x = 0; x <= w; x += 8) {
