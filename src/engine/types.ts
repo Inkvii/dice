@@ -101,6 +101,8 @@ export interface HistoryEntry {
   mode: RollMode;
   /** Epoch milliseconds of the roll. */
   timestamp: number;
+  /** Name of the saved composition that was in use; absent for ad-hoc dice sets. */
+  composition?: string;
 }
 
 /** A named dice configuration saved by the user (persisted in local storage). */

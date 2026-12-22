@@ -136,6 +136,12 @@ export function compositionKey(entry: HistoryEntry): string {
   return DIE_TYPES.map((t) => entry.result.dice.filter((d) => d.type === t).length).join(',');
 }
 
+/** Groups throws by saved composition name when there is one, else by the plain dice set; ignores roll mode. */
+export function groupKey(entry: HistoryEntry): string {
+  const dice = compositionKey(entry);
+  return entry.composition === undefined ? `d:${dice}` : `n:${entry.composition}|${dice}`;
+}
+
 /** The number the player saw as the result of a throw: the picked die under (dis)advantage, else the sum. */
 export function entryValue(entry: HistoryEntry): number {
   const index = pickedDieIndex(entry.result.dice, entry.mode);
@@ -144,14 +150,20 @@ export function entryValue(entry: HistoryEntry): number {
 
 /** A dice set together with the roll mode it was thrown in, e.g. "1d20 + 2d6" or "2d20 · adv". */
 export function setKey(entry: HistoryEntry): string {
-  return `${compositionKey(entry)}|${entry.mode}`;
+  return `${groupKey(entry)}|${entry.mode}`;
 }
 
-export function setLabel(entry: HistoryEntry): string {
-  const dice = DIE_TYPES.map((t) => ({ t, n: entry.result.dice.filter((d) => d.type === t).length }))
+/** Plain description of the dice, e.g. "1d6 + 1d20". */
+export function diceLabel(entry: HistoryEntry): string {
+  return DIE_TYPES.map((t) => ({ t, n: entry.result.dice.filter((d) => d.type === t).length }))
     .filter((x) => x.n > 0)
     .map((x) => `${x.n}${x.t}`)
     .join(' + ');
+}
+
+/** The composition's name when it has one, else its dice, plus the roll mode when not classic. */
+export function setLabel(entry: HistoryEntry): string {
+  const dice = entry.composition ?? diceLabel(entry);
   return entry.mode === 'classic' ? dice : `${dice} · ${entry.mode === 'advantage' ? 'adv' : 'dis'}`;
 }
 

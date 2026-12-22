@@ -71,14 +71,17 @@ export default function App() {
     scene,
     styleTarget !== null || viewed !== null,
   );
+  // Saved composition currently in use; cleared as soon as the dice or their styles are edited by hand.
+  const [activeComposition, setActiveComposition] = useState<string | null>(null);
   const recorded = useRef<typeof result>(null);
   useEffect(() => {
     if (!result || recorded.current === result) return;
     recorded.current = result;
     const timestamp = Date.now();
-    setHistory((h) => [...h, { id: h.length, result, mode: effectiveMode, timestamp }]);
-    saveThrow({ id: 0, result, mode: effectiveMode, timestamp }).catch(() => undefined);
-  }, [result, effectiveMode]);
+    const composition = activeComposition ?? undefined;
+    setHistory((h) => [...h, { id: h.length, result, mode: effectiveMode, timestamp, composition }]);
+    saveThrow({ id: 0, result, mode: effectiveMode, timestamp, composition }).catch(() => undefined);
+  }, [result, effectiveMode, activeComposition]);
 
   const settingsRef = useRef<HTMLDivElement>(null);
   const gearRef = useRef<HTMLButtonElement>(null);
@@ -106,14 +109,29 @@ export default function App() {
     (historyOpen ? historyRef : gearRef).current?.focus();
   }, panel !== null && !result && !viewed && !styleTarget);
 
-  const onChange = useCallback((type: DieType, delta: 1 | -1) => {
-    setConfig((c) => adjustConfig(c, type, delta));
-  }, []);
+  const onChange = useCallback(
+    (type: DieType, delta: 1 | -1) => {
+      const next = adjustConfig(config, type, delta);
+      if (next === config) return;
+      setConfig(next);
+      setActiveComposition(null);
+    },
+    [config],
+  );
 
   const applyComposition = useCallback((c: Composition) => {
     setConfig({ ...c.config });
     setStyles(c.styles);
+    setActiveComposition(c.name);
   }, []);
+
+  const removeSaved = useCallback(
+    (name: string) => {
+      removeComposition(name);
+      setActiveComposition((active) => (active === name ? null : active));
+    },
+    [removeComposition],
+  );
 
   const hint = !ready ? (error ? `Could not start: ${error}` : 'Loading physics…') : HINTS[phase];
 
@@ -144,7 +162,10 @@ export default function App() {
               onSceneChange={setScene}
               onChange={onChange}
               onCustomize={setStyleTarget}
-              onSave={(name) => addComposition(name, config, styles)}
+              onSave={(name) => {
+                addComposition(name, config, styles);
+                setActiveComposition(name);
+              }}
             />
             <HistoryPanel
               id={historyId}
@@ -171,7 +192,7 @@ export default function App() {
             items={compositions}
             locked={locked}
             onApply={applyComposition}
-            onRemove={removeComposition}
+            onRemove={removeSaved}
           />
         </div>
 
@@ -201,6 +222,7 @@ export default function App() {
             if (asDefault) saveDefaultStyle(styleTarget, style);
             else if (isStoredDefault(styleTarget, styles[styleTarget])) clearDefaultStyle(styleTarget);
             setStyles((all) => ({ ...all, [styleTarget]: style }));
+            setActiveComposition(null);
             setStyleTarget(null);
           }}
         />
@@ -211,11 +233,12 @@ export default function App() {
           mode={viewed.mode}
           actionLabel="Close"
           sessionEntries={history}
+          composition={viewed.composition}
           onRollAgain={() => setViewed(null)}
           onClose={() => setViewed(null)}
         />
       )}
-      {result && <ResultPopup result={result} mode={effectiveMode} sessionEntries={history} onRollAgain={resetToHand} onClose={resetToHand} />}
+      {result && <ResultPopup result={result} mode={effectiveMode} sessionEntries={history} composition={history[history.length - 1]?.composition} onRollAgain={resetToHand} onClose={resetToHand} />}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { DieChip } from './DieChip';
 import { StatsView } from './StatsView';
-import { compositionKey, computeStats, computeTotalStats, setKey } from '../engine/stats';
+import { computeStats, computeTotalStats, groupKey, setKey } from '../engine/stats';
 import { useCountUp } from '../hooks/useCountUp';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import { DIE_SIDES, DIE_TYPES, pickedDieIndex, type HistoryEntry, type RollMode, type RollResult } from '../engine/types';
@@ -14,9 +14,11 @@ interface ResultPopupProps {
   actionLabel?: string;
   /** This session's throws; enables the stats view for the dice set of this result. */
   sessionEntries?: readonly HistoryEntry[];
+  /** Name of the saved composition that was thrown, if any. */
+  composition?: string;
 }
 
-export function ResultPopup({ result, mode, onRollAgain, onClose, actionLabel = 'Roll again', sessionEntries }: ResultPopupProps) {
+export function ResultPopup({ result, mode, onRollAgain, onClose, actionLabel = 'Roll again', sessionEntries, composition }: ResultPopupProps) {
   const [showStats, setShowStats] = useState(false);
   const pickedIndex = pickedDieIndex(result.dice, mode);
   const picked = pickedIndex >= 0 ? result.dice[pickedIndex] : null;
@@ -45,14 +47,14 @@ export function ResultPopup({ result, mode, onRollAgain, onClose, actionLabel = 
 
   const stats = useMemo(() => {
     if (!sessionEntries) return null;
-    const current: HistoryEntry = { id: 0, result, mode, timestamp: 0 };
-    const key = compositionKey(current);
-    const same = sessionEntries.filter((e) => compositionKey(e) === key);
+    const current: HistoryEntry = { id: 0, result, mode, timestamp: 0, composition };
+    const key = groupKey(current);
+    const same = sessionEntries.filter((e) => groupKey(e) === key);
     // A single die's total is just that die, already covered by its own stats.
     const total =
       result.dice.length > 1 ? computeTotalStats(same.filter((e) => setKey(e) === setKey(current))) : null;
     return { all: computeStats(same), total, throws: same.length };
-  }, [sessionEntries, result, mode]);
+  }, [sessionEntries, result, mode, composition]);
 
   // Focus the primary action on open; restore focus on close.
   useEffect(() => {
@@ -112,7 +114,7 @@ export function ResultPopup({ result, mode, onRollAgain, onClose, actionLabel = 
             <StatsView
               stats={stats.all}
               total={stats.total}
-              scopeNote={`${summary}, this session (${stats.throws} throw${stats.throws === 1 ? '' : 's'}).`}
+              scopeNote={`${composition ?? summary}, this session (${stats.throws} throw${stats.throws === 1 ? '' : 's'}).`}
             />
           </div>
         ) : (

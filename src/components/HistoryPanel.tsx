@@ -1,6 +1,6 @@
 import { useEffect, useState, type Ref } from 'react';
 import { clearHistory, loadAllThrows } from '../engine/db';
-import { computeStats, computeTotalStats, setKey, setLabel } from '../engine/stats';
+import { computeStats, computeTotalStats, diceLabel, setKey, setLabel } from '../engine/stats';
 import { DIE_TYPES, pickedDieIndex, type HistoryEntry } from '../engine/types';
 import { StatsView } from './StatsView';
 
@@ -53,6 +53,11 @@ function Stats({ entries }: { entries: readonly HistoryEntry[] }) {
   // Every dice set (with roll mode) that was thrown more than one die at a time, newest first.
   const sets = new Map<string, HistoryEntry>();
   for (const e of source) sets.set(setKey(e), e);
+  // Two sets can share a label (same name, different dice); tell those apart by their dice.
+  const labels = new Map<string, number>();
+  for (const e of sets.values()) labels.set(setLabel(e), (labels.get(setLabel(e)) ?? 0) + 1);
+  const optionLabel = (e: HistoryEntry) =>
+    (labels.get(setLabel(e)) ?? 0) > 1 && e.composition !== undefined ? `${setLabel(e)} (${diceLabel(e)})` : setLabel(e);
   const [set, setSet] = useState('');
   const chosen = set && sets.has(set) ? set : '';
   const shown = chosen ? source.filter((e) => setKey(e) === chosen) : source;
@@ -83,7 +88,7 @@ function Stats({ entries }: { entries: readonly HistoryEntry[] }) {
           <option value="">All dice sets</option>
           {[...sets].reverse().map(([key, e]) => (
             <option key={key} value={key}>
-              {setLabel(e)}
+              {optionLabel(e)}
             </option>
           ))}
         </select>
