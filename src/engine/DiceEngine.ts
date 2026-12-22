@@ -77,6 +77,11 @@ interface DieInstance {
   appear: number;
   /** Seconds until the die may be launched by the trampoline again. */
   launchCd: number;
+  /** Whether the first tray impact of the current roll has happened. */
+  bounced: boolean;
+  /** Velocities sampled just before the latest physics step (for impact detection). */
+  preVy: number;
+  preW: Vector3;
 }
 
 /** Seconds the min / max edge colour takes to fade in. */
@@ -419,6 +424,9 @@ export class DiceEngine {
         value: 0,
         appear: 0,
         launchCd: 0,
+        bounced: false,
+        preVy: 0,
+        preW: new Vector3(),
       });
     });
   }
@@ -514,6 +522,7 @@ export class DiceEngine {
       d.restTime = 0;
       d.nudges = 0;
       d.value = 0;
+      d.bounced = false;
     }
     this.rollTime = 0;
     this.highlightTime = -1;
@@ -596,6 +605,11 @@ export class DiceEngine {
           const r = d.body.rotation();
           d.prevPos.set(t.x, t.y, t.z);
           d.prevRot.set(r.x, r.y, r.z, r.w);
+          if (this._phase === 'rolling' && !d.bounced) {
+            const w = d.body.angvel();
+            d.preW.set(w.x, w.y, w.z);
+            d.preVy = d.body.linvel().y;
+          }
         }
       },
       (h) => {
@@ -747,6 +761,23 @@ export class DiceEngine {
       }
       const v = b.linvel();
       const w = b.angvel();
+      // First tray impact: friction can swallow the throw's spin, so restore part of it.
+      if (!d.bounced && d.preVy < -2 && v.y > d.preVy + 2) {
+        d.bounced = true;
+        const keep = THROW.firstBounceSpinKeep;
+        const pre = d.preW.length();
+        if (Math.hypot(w.x, w.y, w.z) < pre * keep) {
+          const k = 0.75;
+          b.setAngvel(
+            {
+              x: w.x + (d.preW.x * keep - w.x) * k,
+              y: w.y + (d.preW.y * keep - w.y) * k,
+              z: w.z + (d.preW.z * keep - w.z) * k,
+            },
+            true,
+          );
+        }
+      }
       const still =
         b.isSleeping() ||
         (v.x * v.x + v.y * v.y + v.z * v.z < lin * lin && w.x * w.x + w.y * w.y + w.z * w.z < ang * ang);

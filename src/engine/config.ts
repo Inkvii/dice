@@ -166,6 +166,8 @@ export const THROW = {
   maxSpin: 22,
   /** Random spin added on top of the direction-driven roll, as a fraction of the roll speed. */
   spinRandomness: 0.25,
+  /** After the first tray impact a die keeps at least this fraction of its pre-impact spin. */
+  firstBounceSpinKeep: 0.6,
 } as const;
 
 export const REST = {
