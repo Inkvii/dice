@@ -628,6 +628,24 @@ button {
   margin-top: 18px;
   display: flex;
   justify-content: center;
+  gap: 10px;
+}
+
+.result-stats {
+  margin: 0 -6px;
+  padding: 0 6px;
+  overflow-y: auto;
+  text-align: left;
+}
+
+.btn--secondary {
+  min-width: 0;
+  background: rgb(255 255 255 / 0.08);
+  border: 1px solid var(--glass-border);
+}
+
+.btn--secondary:hover {
+  background: rgb(255 255 255 / 0.14);
 }
 
 .btn {
@@ -1039,4 +1057,8 @@ button {
 
 .stats__warn {
   color: #ff8a80;
+}
+
+.stats__set {
+  width: 100%;
 }

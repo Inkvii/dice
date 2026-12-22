@@ -1,4 +1,4 @@
-import { DIE_SIDES, DIE_TYPES, type DieType, type HistoryEntry } from './types';
+import { DIE_SIDES, DIE_TYPES, pickedDieIndex, type DieType, type HistoryEntry, type RollMode } from './types';
 
 export interface DieTypeStats {
   type: DieType;
@@ -129,4 +129,120 @@ export function computeStats(entries: readonly HistoryEntry[]): DieTypeStats[] {
     s.fairness = fairnessOf(s.faces, s.count);
     return s;
   });
+}
+
+/** Identifies the dice set of a throw (e.g. 2×d6 + 1×d20), ignoring roll mode. */
+export function compositionKey(entry: HistoryEntry): string {
+  return DIE_TYPES.map((t) => entry.result.dice.filter((d) => d.type === t).length).join(',');
+}
+
+/** The number the player saw as the result of a throw: the picked die under (dis)advantage, else the sum. */
+export function entryValue(entry: HistoryEntry): number {
+  const index = pickedDieIndex(entry.result.dice, entry.mode);
+  return index >= 0 ? entry.result.dice[index].value : entry.result.total;
+}
+
+/** A dice set together with the roll mode it was thrown in, e.g. "1d20 + 2d6" or "2d20 · adv". */
+export function setKey(entry: HistoryEntry): string {
+  return `${compositionKey(entry)}|${entry.mode}`;
+}
+
+export function setLabel(entry: HistoryEntry): string {
+  const dice = DIE_TYPES.map((t) => ({ t, n: entry.result.dice.filter((d) => d.type === t).length }))
+    .filter((x) => x.n > 0)
+    .map((x) => `${x.n}${x.t}`)
+    .join(' + ');
+  return entry.mode === 'classic' ? dice : `${dice} · ${entry.mode === 'advantage' ? 'adv' : 'dis'}`;
+}
+
+export interface TotalBucket {
+  from: number;
+  to: number;
+  count: number;
+}
+
+/** Statistics of the shown result of one dice set (all throws must share the set and roll mode). */
+export interface TotalStats {
+  label: string;
+  count: number;
+  average: number;
+  /** Mean of a perfectly fair throw of this set. */
+  expected: number;
+  lowest: number;
+  highest: number;
+  /** Smallest / largest result that is possible at all. */
+  possibleMin: number;
+  possibleMax: number;
+  median: number;
+  stdDev: number;
+  /** Throws that hit the theoretical minimum / maximum. */
+  atMin: number;
+  atMax: number;
+  buckets: TotalBucket[];
+}
+
+/** Expected value of the highest of n fair s-sided dice. */
+function expectedHighest(n: number, s: number): number {
+  let e = 0;
+  for (let k = 1; k <= s; k++) e += k * ((k / s) ** n - ((k - 1) / s) ** n);
+  return e;
+}
+
+const MAX_BUCKETS = 20;
+
+export function computeTotalStats(entries: readonly HistoryEntry[]): TotalStats | null {
+  if (entries.length === 0) return null;
+  const first = entries[0];
+  const mode: RollMode = first.mode;
+  const counts = DIE_TYPES.map((t) => ({ t, n: first.result.dice.filter((d) => d.type === t).length })).filter(
+    (x) => x.n > 0,
+  );
+  let possibleMin: number;
+  let possibleMax: number;
+  let expected: number;
+  if (mode === 'classic') {
+    possibleMin = counts.reduce((a, x) => a + x.n, 0);
+    possibleMax = counts.reduce((a, x) => a + x.n * DIE_SIDES[x.t], 0);
+    expected = counts.reduce((a, x) => a + (x.n * (DIE_SIDES[x.t] + 1)) / 2, 0);
+  } else {
+    // Advantage / disadvantage only exists for a single die type.
+    const { t, n } = counts[0];
+    const sides = DIE_SIDES[t];
+    possibleMin = 1;
+    possibleMax = sides;
+    const high = expectedHighest(n, sides);
+    expected = mode === 'advantage' ? high : sides + 1 - high;
+  }
+
+  const values = entries.map(entryValue).sort((a, b) => a - b);
+  const count = values.length;
+  const sum = values.reduce((a, v) => a + v, 0);
+  const average = sum / count;
+  const mid = count >> 1;
+  const median = count % 2 ? values[mid] : (values[mid - 1] + values[mid]) / 2;
+  const variance = values.reduce((a, v) => a + (v - average) ** 2, 0) / count;
+
+  const range = possibleMax - possibleMin + 1;
+  const width = Math.max(1, Math.ceil(range / MAX_BUCKETS));
+  const buckets: TotalBucket[] = [];
+  for (let from = possibleMin; from <= possibleMax; from += width) {
+    buckets.push({ from, to: Math.min(from + width - 1, possibleMax), count: 0 });
+  }
+  for (const v of values) buckets[Math.min(Math.floor((v - possibleMin) / width), buckets.length - 1)].count++;
+
+  return {
+    label: setLabel(first),
+    count,
+    average,
+    expected,
+    lowest: values[0],
+    highest: values[count - 1],
+    possibleMin,
+    possibleMax,
+    median,
+    stdDev: Math.sqrt(variance),
+    atMin: values.filter((v) => v === possibleMin).length,
+    atMax: values.filter((v) => v === possibleMax).length,
+    buckets,
+  };
 }

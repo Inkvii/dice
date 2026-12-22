@@ -1,7 +1,8 @@
 import { useEffect, useState, type Ref } from 'react';
 import { clearHistory, loadAllThrows } from '../engine/db';
-import { computeStats } from '../engine/stats';
-import { DIE_TYPES, pickedDieIndex, type DieType, type HistoryEntry } from '../engine/types';
+import { computeStats, computeTotalStats, setKey, setLabel } from '../engine/stats';
+import { DIE_TYPES, pickedDieIndex, type HistoryEntry } from '../engine/types';
+import { StatsView } from './StatsView';
 
 interface HistoryPanelProps {
   ref?: Ref<HTMLDivElement>;
@@ -48,140 +49,54 @@ function Stats({ entries }: { entries: readonly HistoryEntry[] }) {
       active = false;
     };
   }, [scope, entries.length]);
-  const all = computeStats(scope === 'global' ? stored : entries);
-  const [picked, setPicked] = useState<DieType | null>(null);
-  const scopeToggle = (
-    <div className="mode-group" role="group" aria-label="Scope">
-      {(['session', 'global'] as const).map((sc) => (
-        <button
-          key={sc}
-          type="button"
-          className={`mode-group__btn${scope === sc ? ' mode-group__btn--active' : ''}`}
-          aria-pressed={scope === sc}
-          onClick={() => {
-            setScope(sc);
-          }}
-        >
-          {sc}
-        </button>
-      ))}
-    </div>
-  );
-  if (all.length === 0)
-    return (
-      <div className="stats">
-        {scopeToggle}
-        <p className="settings-panel__note">Roll some dice to see stats.</p>
-      </div>
-    );
-  const s = all.find((x) => x.type === picked) ?? all[0];
-  const tallest = Math.max(...s.faces, 1);
-  const pct = (n: number) => `${Math.round((n / s.count) * 100)}%`;
-  const nat = s.type === 'd20';
-  const streak = s.currentStreak === 0 ? '–' : `${Math.abs(s.currentStreak)} ${s.currentStreak > 0 ? 'high' : 'low'}`;
-  const fairness = s.fairness
-    ? s.fairness.suspicious
-      ? `Unlikely to be fair (p = ${s.fairness.pValue.toFixed(3)}).`
-      : `Consistent with a fair die (p = ${s.fairness.pValue.toFixed(2)}).`
-    : `Fairness check needs about ${s.faces.length * 5} rolls.`;
+  const source = scope === 'global' ? stored : entries;
+  // Every dice set (with roll mode) that was thrown more than one die at a time, newest first.
+  const sets = new Map<string, HistoryEntry>();
+  for (const e of source) sets.set(setKey(e), e);
+  const [set, setSet] = useState('');
+  const chosen = set && sets.has(set) ? set : '';
+  const shown = chosen ? source.filter((e) => setKey(e) === chosen) : source;
+  const all = computeStats(shown);
+  const total = chosen && shown[0].result.dice.length > 1 ? computeTotalStats(shown) : null;
   return (
     <div className="stats">
-      {scopeToggle}
-      <div className="mode-group" role="group" aria-label="Die type">
-        {all.map((x) => (
+      <div className="mode-group" role="group" aria-label="Scope">
+        {(['session', 'global'] as const).map((sc) => (
           <button
-            key={x.type}
+            key={sc}
             type="button"
-            className={`mode-group__btn${x.type === s.type ? ' mode-group__btn--active' : ''}`}
-            aria-pressed={x.type === s.type}
-            onClick={() => setPicked(x.type)}
+            className={`mode-group__btn${scope === sc ? ' mode-group__btn--active' : ''}`}
+            aria-pressed={scope === sc}
+            onClick={() => setScope(sc)}
           >
-            {x.type}
+            {sc}
           </button>
         ))}
       </div>
-      <dl className="stats__grid">
-        <div>
-          <dt>Rolled</dt>
-          <dd>{s.count}</dd>
-        </div>
-        <div>
-          <dt>Average</dt>
-          <dd>
-            {s.average.toFixed(1)}
-            <span className="stats__sub"> / {s.expected.toFixed(1)}</span>
-          </dd>
-        </div>
-        <div>
-          <dt>{nat ? 'Nat 20' : 'Max'}</dt>
-          <dd>
-            {s.maxes}
-            <span className="stats__sub"> {pct(s.maxes)}</span>
-          </dd>
-        </div>
-        <div>
-          <dt>{nat ? 'Nat 1' : 'Min'}</dt>
-          <dd>
-            {s.mins}
-            <span className="stats__sub"> {pct(s.mins)}</span>
-          </dd>
-        </div>
-      </dl>
-      <dl className="stats__grid">
-        <div>
-          <dt>Median</dt>
-          <dd>{s.median}</dd>
-        </div>
-        <div>
-          <dt>Std dev</dt>
-          <dd>{s.stdDev.toFixed(1)}</dd>
-        </div>
-        <div>
-          <dt>Hot face</dt>
-          <dd>
-            {s.hotFace}
-            <span className="stats__sub"> {pct(s.faces[s.hotFace - 1])}</span>
-          </dd>
-        </div>
-        <div>
-          <dt>Cold face</dt>
-          <dd>
-            {s.coldFace}
-            <span className="stats__sub"> {pct(s.faces[s.coldFace - 1])}</span>
-          </dd>
-        </div>
-      </dl>
-      <dl className="stats__grid">
-        <div>
-          <dt>{nat ? 'Nat 20 run' : 'Max run'}</dt>
-          <dd>{s.maxStreak}</dd>
-        </div>
-        <div>
-          <dt>{nat ? 'Nat 1 run' : 'Min run'}</dt>
-          <dd>{s.minStreak}</dd>
-        </div>
-        <div>
-          <dt>High run</dt>
-          <dd>{s.highStreak}</dd>
-        </div>
-        <div>
-          <dt>Now</dt>
-          <dd>{streak}</dd>
-        </div>
-      </dl>
-      <div className="stats__bars" role="img" aria-label={`Distribution of ${s.type} results`}>
-        {s.faces.map((n, i) => (
-          <div key={i} className="stats__bar" title={`${i + 1}: ${n}`}>
-            <div className="stats__fill" style={{ height: `${(n / tallest) * 100}%` }} />
-            <span className="stats__face">{i + 1}</span>
-          </div>
-        ))}
-      </div>
-      <p className={`settings-panel__note${s.fairness?.suspicious ? ' stats__warn' : ''}`}>{fairness}</p>
-      <p className="settings-panel__note">Average is shown against a fair {s.type}. {scope === 'global' ? 'All saved throws.' : 'This session only.'}</p>
+      {sets.size > 1 && (
+        <select
+          className="settings-scene__select stats__set"
+          aria-label="Dice set"
+          value={chosen}
+          onChange={(e) => setSet(e.target.value)}
+        >
+          <option value="">All dice sets</option>
+          {[...sets].reverse().map(([key, e]) => (
+            <option key={key} value={key}>
+              {setLabel(e)}
+            </option>
+          ))}
+        </select>
+      )}
+      {all.length === 0 ? (
+        <p className="settings-panel__note">Roll some dice to see stats.</p>
+      ) : (
+        <StatsView key={chosen} stats={all} total={total} scopeNote={scope === 'global' ? 'All saved throws.' : 'This session only.'} />
+      )}
     </div>
   );
 }
+
 
 function HistorySettings() {
   const [count, setCount] = useState<number | null>(null);

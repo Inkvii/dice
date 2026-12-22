@@ -210,11 +210,12 @@ export default function App() {
           result={viewed.result}
           mode={viewed.mode}
           actionLabel="Close"
+          sessionEntries={history}
           onRollAgain={() => setViewed(null)}
           onClose={() => setViewed(null)}
         />
       )}
-      {result && <ResultPopup result={result} mode={effectiveMode} onRollAgain={resetToHand} onClose={resetToHand} />}
+      {result && <ResultPopup result={result} mode={effectiveMode} sessionEntries={history} onRollAgain={resetToHand} onClose={resetToHand} />}
     </div>
   );
 }
