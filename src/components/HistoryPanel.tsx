@@ -1,5 +1,6 @@
-import type { Ref } from 'react';
-import { DIE_TYPES, pickedDieIndex, type HistoryEntry } from '../engine/types';
+import { useState, type Ref } from 'react';
+import { computeStats } from '../engine/stats';
+import { DIE_TYPES, pickedDieIndex, type DieType, type HistoryEntry } from '../engine/types';
 
 interface HistoryPanelProps {
   ref?: Ref<HTMLDivElement>;
@@ -30,12 +31,75 @@ function entryTotal(entry: HistoryEntry): number {
   return index >= 0 ? entry.result.dice[index].value : entry.result.total;
 }
 
+function Stats({ entries }: { entries: readonly HistoryEntry[] }) {
+  const all = computeStats(entries);
+  const [picked, setPicked] = useState<DieType | null>(null);
+  if (all.length === 0) return <p className="settings-panel__note">Roll some dice to see stats.</p>;
+  const s = all.find((x) => x.type === picked) ?? all[0];
+  const tallest = Math.max(...s.faces, 1);
+  const pct = (n: number) => `${Math.round((n / s.count) * 100)}%`;
+  return (
+    <div className="stats">
+      <div className="mode-group" role="group" aria-label="Die type">
+        {all.map((x) => (
+          <button
+            key={x.type}
+            type="button"
+            className={`mode-group__btn${x.type === s.type ? ' mode-group__btn--active' : ''}`}
+            aria-pressed={x.type === s.type}
+            onClick={() => setPicked(x.type)}
+          >
+            {x.type}
+          </button>
+        ))}
+      </div>
+      <dl className="stats__grid">
+        <div>
+          <dt>Rolled</dt>
+          <dd>{s.count}</dd>
+        </div>
+        <div>
+          <dt>Average</dt>
+          <dd>
+            {s.average.toFixed(1)}
+            <span className="stats__sub"> / {s.expected.toFixed(1)}</span>
+          </dd>
+        </div>
+        <div>
+          <dt>Max</dt>
+          <dd>
+            {s.maxes}
+            <span className="stats__sub"> {pct(s.maxes)}</span>
+          </dd>
+        </div>
+        <div>
+          <dt>Min</dt>
+          <dd>
+            {s.mins}
+            <span className="stats__sub"> {pct(s.mins)}</span>
+          </dd>
+        </div>
+      </dl>
+      <div className="stats__bars" role="img" aria-label={`Distribution of ${s.type} results`}>
+        {s.faces.map((n, i) => (
+          <div key={i} className="stats__bar" title={`${i + 1}: ${n}`}>
+            <div className="stats__fill" style={{ height: `${(n / tallest) * 100}%` }} />
+            <span className="stats__face">{i + 1}</span>
+          </div>
+        ))}
+      </div>
+      <p className="settings-panel__note">Average is shown against a fair {s.type}. This session only.</p>
+    </div>
+  );
+}
+
 export function HistoryPanel({ ref, id, open, entries, onSelect }: HistoryPanelProps) {
+  const [tab, setTab] = useState<'history' | 'stats'>('history');
   return (
     <div
       ref={ref}
       id={id}
-      className={`settings-panel${open ? ' settings-panel--open' : ''}`}
+      className={`settings-panel history-panel${open ? ' settings-panel--open' : ''}`}
       role="group"
       aria-labelledby={`${id}-title`}
       inert={!open}
@@ -46,7 +110,22 @@ export function HistoryPanel({ ref, id, open, entries, onSelect }: HistoryPanelP
         </h2>
         <span className="settings-panel__total">{entries.length}</span>
       </div>
-      {entries.length === 0 ? (
+      <div className="mode-group history-tabs" role="group" aria-label="View">
+        {(['history', 'stats'] as const).map((t) => (
+          <button
+            key={t}
+            type="button"
+            className={`mode-group__btn${tab === t ? ' mode-group__btn--active' : ''}`}
+            aria-pressed={tab === t}
+            onClick={() => setTab(t)}
+          >
+            {t}
+          </button>
+        ))}
+      </div>
+      {tab === 'stats' ? (
+        <Stats entries={entries} />
+      ) : entries.length === 0 ? (
         <p className="settings-panel__note">No throws yet.</p>
       ) : (
         <ul className="settings-panel__list history-list">

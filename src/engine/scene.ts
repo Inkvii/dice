@@ -160,12 +160,12 @@ export function createStage(renderer: WebGLRenderer): Stage {
   room.dispose();
   pmrem.dispose();
   scene.environment = envMap;
-  scene.environmentIntensity = 0.35;
+  scene.environmentIntensity = 0.4235;
 
   // --- Lights -------------------------------------------------------------
-  scene.add(new HemisphereLight('#e6eeff', '#3b2f26', 0.45));
+  scene.add(new HemisphereLight('#e6eeff', '#3b2f26', 0.5445));
 
-  const sun = new DirectionalLight('#fff3e0', 2.2);
+  const sun = new DirectionalLight('#fff3e0', 2.662);
   sun.position.set(7, 18, 9);
   sun.castShadow = true;
   // Phones / tablets: a smaller shadow map is much cheaper and hardly visible at that size.
@@ -189,7 +189,7 @@ export function createStage(renderer: WebGLRenderer): Stage {
   scene.add(sun);
   scene.add(sun.target);
 
-  const fill = new DirectionalLight('#9fb8ff', 0.5);
+  const fill = new DirectionalLight('#9fb8ff', 0.605);
   fill.position.set(-10, 8, -6);
   scene.add(fill);
 
