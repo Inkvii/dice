@@ -1,4 +1,5 @@
-import { useState, type Ref } from 'react';
+import { useEffect, useState, type Ref } from 'react';
+import { clearHistory, loadAllThrows } from '../engine/db';
 import { computeStats } from '../engine/stats';
 import { DIE_TYPES, pickedDieIndex, type DieType, type HistoryEntry } from '../engine/types';
 
@@ -31,15 +32,54 @@ function entryTotal(entry: HistoryEntry): number {
   return index >= 0 ? entry.result.dice[index].value : entry.result.total;
 }
 
+type Scope = 'session' | 'global';
+
 function Stats({ entries }: { entries: readonly HistoryEntry[] }) {
-  const all = computeStats(entries);
+  const [scope, setScope] = useState<Scope>('session');
+  const [stored, setStored] = useState<readonly HistoryEntry[]>([]);
+  useEffect(() => {
+    if (scope !== 'global') return;
+    let active = true;
+    loadAllThrows().then(
+      (all) => active && setStored(all),
+      () => undefined,
+    );
+    return () => {
+      active = false;
+    };
+  }, [scope, entries.length]);
+  const all = computeStats(scope === 'global' ? stored : entries);
   const [picked, setPicked] = useState<DieType | null>(null);
-  if (all.length === 0) return <p className="settings-panel__note">Roll some dice to see stats.</p>;
+  const scopeToggle = (
+    <div className="mode-group" role="group" aria-label="Scope">
+      {(['session', 'global'] as const).map((sc) => (
+        <button
+          key={sc}
+          type="button"
+          className={`mode-group__btn${scope === sc ? ' mode-group__btn--active' : ''}`}
+          aria-pressed={scope === sc}
+          onClick={() => {
+            setScope(sc);
+          }}
+        >
+          {sc}
+        </button>
+      ))}
+    </div>
+  );
+  if (all.length === 0)
+    return (
+      <div className="stats">
+        {scopeToggle}
+        <p className="settings-panel__note">Roll some dice to see stats.</p>
+      </div>
+    );
   const s = all.find((x) => x.type === picked) ?? all[0];
   const tallest = Math.max(...s.faces, 1);
   const pct = (n: number) => `${Math.round((n / s.count) * 100)}%`;
   return (
     <div className="stats">
+      {scopeToggle}
       <div className="mode-group" role="group" aria-label="Die type">
         {all.map((x) => (
           <button
@@ -88,13 +128,51 @@ function Stats({ entries }: { entries: readonly HistoryEntry[] }) {
           </div>
         ))}
       </div>
-      <p className="settings-panel__note">Average is shown against a fair {s.type}. This session only.</p>
+      <p className="settings-panel__note">Average is shown against a fair {s.type}. {scope === 'global' ? 'All saved throws.' : 'This session only.'}</p>
+    </div>
+  );
+}
+
+function HistorySettings() {
+  const [count, setCount] = useState<number | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  useEffect(() => {
+    let active = true;
+    loadAllThrows().then(
+      (all) => active && setCount(all.length),
+      () => undefined,
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
+  const wipe = () => {
+    setConfirming(false);
+    clearHistory().then(
+      () => setCount(0),
+      () => undefined,
+    );
+  };
+  return (
+    <div className="stats">
+      <p className="settings-panel__note">
+        {count === null ? 'Loading…' : `${count} throw${count === 1 ? '' : 's'} saved on this device.`}
+      </p>
+      <button
+        type="button"
+        className="stats__delete"
+        disabled={!count}
+        onClick={() => (confirming ? wipe() : setConfirming(true))}
+        onBlur={() => setConfirming(false)}
+      >
+        {confirming ? `Really delete ${count} saved throws?` : 'Delete saved history'}
+      </button>
     </div>
   );
 }
 
 export function HistoryPanel({ ref, id, open, entries, onSelect }: HistoryPanelProps) {
-  const [tab, setTab] = useState<'history' | 'stats'>('history');
+  const [tab, setTab] = useState<'history' | 'stats' | 'settings'>('history');
   return (
     <div
       ref={ref}
@@ -111,7 +189,7 @@ export function HistoryPanel({ ref, id, open, entries, onSelect }: HistoryPanelP
         <span className="settings-panel__total">{entries.length}</span>
       </div>
       <div className="mode-group history-tabs" role="group" aria-label="View">
-        {(['history', 'stats'] as const).map((t) => (
+        {(['history', 'stats', 'settings'] as const).map((t) => (
           <button
             key={t}
             type="button"
@@ -123,7 +201,9 @@ export function HistoryPanel({ ref, id, open, entries, onSelect }: HistoryPanelP
           </button>
         ))}
       </div>
-      {tab === 'stats' ? (
+      {tab === 'settings' ? (
+        <HistorySettings />
+      ) : tab === 'stats' ? (
         <Stats entries={entries} />
       ) : entries.length === 0 ? (
         <p className="settings-panel__note">No throws yet.</p>

@@ -1014,3 +1014,25 @@ button {
 .history-panel .history-list {
   max-height: min(60vh, 432px);
 }
+
+.stats__delete {
+  align-self: flex-start;
+  padding: 4px 10px;
+  border: 1px solid rgb(255 255 255 / 0.2);
+  border-radius: 8px;
+  background: transparent;
+  color: #ff8a80;
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.stats__delete:hover,
+.stats__delete:focus-visible {
+  background: rgb(255 138 128 / 0.15);
+}
+
+.stats__delete:disabled {
+  opacity: 0.4;
+  cursor: default;
+}

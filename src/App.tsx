@@ -9,6 +9,7 @@ import { RollModeToggle } from './components/RollModeToggle';
 import { SettingsButton } from './components/SettingsButton';
 import { SettingsPanel } from './components/SettingsPanel';
 import { DEFAULT_SCENE, type SceneId } from './engine/config';
+import { saveThrow } from './engine/db';
 import { useDiceEngine } from './hooks/useDiceEngine';
 import { useCompositions } from './hooks/useCompositions';
 import { clearDefaultStyle, isStoredDefault, loadDefaultStyles, saveDefaultStyle } from './hooks/defaultStyles';
@@ -74,7 +75,9 @@ export default function App() {
   useEffect(() => {
     if (!result || recorded.current === result) return;
     recorded.current = result;
-    setHistory((h) => [...h, { id: h.length, result, mode: effectiveMode, timestamp: Date.now() }]);
+    const timestamp = Date.now();
+    setHistory((h) => [...h, { id: h.length, result, mode: effectiveMode, timestamp }]);
+    saveThrow({ id: 0, result, mode: effectiveMode, timestamp }).catch(() => undefined);
   }, [result, effectiveMode]);
 
   const settingsRef = useRef<HTMLDivElement>(null);
