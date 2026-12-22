@@ -77,6 +77,13 @@ function Stats({ entries }: { entries: readonly HistoryEntry[] }) {
   const s = all.find((x) => x.type === picked) ?? all[0];
   const tallest = Math.max(...s.faces, 1);
   const pct = (n: number) => `${Math.round((n / s.count) * 100)}%`;
+  const nat = s.type === 'd20';
+  const streak = s.currentStreak === 0 ? '–' : `${Math.abs(s.currentStreak)} ${s.currentStreak > 0 ? 'high' : 'low'}`;
+  const fairness = s.fairness
+    ? s.fairness.suspicious
+      ? `Unlikely to be fair (p = ${s.fairness.pValue.toFixed(3)}).`
+      : `Consistent with a fair die (p = ${s.fairness.pValue.toFixed(2)}).`
+    : `Fairness check needs about ${s.faces.length * 5} rolls.`;
   return (
     <div className="stats">
       {scopeToggle}
@@ -106,18 +113,60 @@ function Stats({ entries }: { entries: readonly HistoryEntry[] }) {
           </dd>
         </div>
         <div>
-          <dt>Max</dt>
+          <dt>{nat ? 'Nat 20' : 'Max'}</dt>
           <dd>
             {s.maxes}
             <span className="stats__sub"> {pct(s.maxes)}</span>
           </dd>
         </div>
         <div>
-          <dt>Min</dt>
+          <dt>{nat ? 'Nat 1' : 'Min'}</dt>
           <dd>
             {s.mins}
             <span className="stats__sub"> {pct(s.mins)}</span>
           </dd>
+        </div>
+      </dl>
+      <dl className="stats__grid">
+        <div>
+          <dt>Median</dt>
+          <dd>{s.median}</dd>
+        </div>
+        <div>
+          <dt>Std dev</dt>
+          <dd>{s.stdDev.toFixed(1)}</dd>
+        </div>
+        <div>
+          <dt>Hot face</dt>
+          <dd>
+            {s.hotFace}
+            <span className="stats__sub"> {pct(s.faces[s.hotFace - 1])}</span>
+          </dd>
+        </div>
+        <div>
+          <dt>Cold face</dt>
+          <dd>
+            {s.coldFace}
+            <span className="stats__sub"> {pct(s.faces[s.coldFace - 1])}</span>
+          </dd>
+        </div>
+      </dl>
+      <dl className="stats__grid">
+        <div>
+          <dt>{nat ? 'Nat 20 run' : 'Max run'}</dt>
+          <dd>{s.maxStreak}</dd>
+        </div>
+        <div>
+          <dt>{nat ? 'Nat 1 run' : 'Min run'}</dt>
+          <dd>{s.minStreak}</dd>
+        </div>
+        <div>
+          <dt>High run</dt>
+          <dd>{s.highStreak}</dd>
+        </div>
+        <div>
+          <dt>Now</dt>
+          <dd>{streak}</dd>
         </div>
       </dl>
       <div className="stats__bars" role="img" aria-label={`Distribution of ${s.type} results`}>
@@ -128,6 +177,7 @@ function Stats({ entries }: { entries: readonly HistoryEntry[] }) {
           </div>
         ))}
       </div>
+      <p className={`settings-panel__note${s.fairness?.suspicious ? ' stats__warn' : ''}`}>{fairness}</p>
       <p className="settings-panel__note">Average is shown against a fair {s.type}. {scope === 'global' ? 'All saved throws.' : 'This session only.'}</p>
     </div>
   );

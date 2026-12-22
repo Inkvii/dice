@@ -1036,3 +1036,7 @@ button {
   opacity: 0.4;
   cursor: default;
 }
+
+.stats__warn {
+  color: #ff8a80;
+}
