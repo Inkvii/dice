@@ -690,9 +690,14 @@ button {
 .result-card__actions {
   margin-top: 18px;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: stretch;
   gap: 10px;
+}
+
+.result-card__actions > .btn {
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 .result-stats {
@@ -714,7 +719,7 @@ button {
 .btn {
   min-width: 180px;
   padding: 13px 26px;
-  border-radius: 999px;
+  border-radius: 10px;
   border: 0;
   font-size: 16px;
   font-weight: 700;
