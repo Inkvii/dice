@@ -6,8 +6,6 @@ import { DiePreview } from './DiePreview';
 interface DieStyleModalProps {
   type: DieType;
   style: DieStyle;
-  /** True when the current style is the stored default for this die type. */
-  isDefault: boolean;
   onConfirm: (style: DieStyle, asDefault: boolean) => void;
   onCancel: () => void;
 }
@@ -28,9 +26,9 @@ const SLIDER_FIELDS: readonly { key: SliderKey; label: string; min: number; max:
   { key: 'clearcoatRoughness', label: 'Coat roughness', min: 0, max: 1 },
 ];
 
-export function DieStyleModal({ type, style, isDefault, onConfirm, onCancel }: DieStyleModalProps) {
+export function DieStyleModal({ type, style, onConfirm, onCancel }: DieStyleModalProps) {
   const [draft, setDraft] = useState<DieStyle>(style);
-  const [asDefault, setAsDefault] = useState(isDefault);
+  const [asDefault, setAsDefault] = useState(true);
   useEscapeKey(onCancel);
 
   return (

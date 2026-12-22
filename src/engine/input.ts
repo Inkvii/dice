@@ -10,6 +10,9 @@ export interface PointerHandlers {
   onCancel(): void;
 }
 
+/** Height (CSS px) of the bottom strip where a press does not start a roll. */
+const BOTTOM_DEADZONE_PX = 40;
+
 export class PointerInput {
   private readonly canvas: HTMLCanvasElement;
   private readonly handlers: PointerHandlers;
@@ -44,6 +47,8 @@ export class PointerInput {
   private handleDown = (e: PointerEvent) => {
     // Left mouse button, or a primary touch / pen contact.
     if (!e.isPrimary || e.button !== 0 || this.activePointer !== null) return;
+    // Bottom strip is a deadzone: presses there must not start a roll.
+    if (e.clientY > this.canvas.getBoundingClientRect().bottom - BOTTOM_DEADZONE_PX) return;
     e.preventDefault();
     this.activePointer = e.pointerId;
     try {

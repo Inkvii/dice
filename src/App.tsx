@@ -194,7 +194,6 @@ export default function App() {
           type={styleTarget}
           style={styles[styleTarget]}
           onCancel={() => setStyleTarget(null)}
-          isDefault={isStoredDefault(styleTarget, styles[styleTarget])}
           onConfirm={(style: DieStyle, asDefault: boolean) => {
             if (asDefault) saveDefaultStyle(styleTarget, style);
             else if (isStoredDefault(styleTarget, styles[styleTarget])) clearDefaultStyle(styleTarget);

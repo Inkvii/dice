@@ -159,8 +159,16 @@ export interface DieStyle extends DieSurface {
 
 export type DiceStyles = Record<DieType, DieStyle>;
 
+const BUILT_IN_STYLES: Record<DieType, DieStyle> = {
+  d4: { face: '#ffc64d', edge: '#ffc766', number: '#000000', bevel: 2, roughness: 0, metalness: 1, clearcoat: 1, clearcoatRoughness: 1 },
+  d6: { face: '#ffffff', edge: '#ffffff', number: '#000000', bevel: 1.4, roughness: 0.19, metalness: 1, clearcoat: 1, clearcoatRoughness: 0 },
+  d8: { face: '#254279', edge: '#214582', number: '#ffffff', bevel: 0.33, roughness: 1, metalness: 0.24, clearcoat: 0.23, clearcoatRoughness: 0.74 },
+  d12: { face: '#7a0000', edge: '#940000', number: '#ffffff', bevel: 1.32, roughness: 0.32, metalness: 0.66, clearcoat: 0.26, clearcoatRoughness: 0.18 },
+  d20: { face: '#c78800', edge: '#a87b00', number: '#ffffff', bevel: 0.42, roughness: 0.21, metalness: 0.69, clearcoat: 0.41, clearcoatRoughness: 0.18 },
+};
+
 export function defaultStyle(type: DieType): DieStyle {
-  return { face: SURFACE_COLORS[type], edge: SURFACE_COLORS[type], number: '#ffffff', bevel: BEVEL_RANGE.default, ...DEFAULT_SURFACE };
+  return { ...BUILT_IN_STYLES[type] };
 }
 
 export function defaultStyles(): DiceStyles {
