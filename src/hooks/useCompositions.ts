@@ -1,60 +1,46 @@
 import { useCallback, useEffect, useState } from 'react';
-import {
-  countDice,
-  DIE_TYPES,
-  MAX_DICE_PER_TYPE,
-  MAX_DICE_TOTAL,
-  type Composition,
-  parseStyles,
-  type DiceConfig,
-  type DiceStyles,
-} from '../engine/types';
+import { deleteComposition, loadCompositions, saveComposition } from '../engine/db';
+import { migrateLegacyCompositions } from '../engine/legacyCompositions';
+import { parseStyles, type Composition, type DiceConfig, type DiceStyles } from '../engine/types';
 
-const STORAGE_KEY = 'dice.compositions';
-
-function isValidConfig(value: unknown): value is DiceConfig {
-  if (typeof value !== 'object' || value === null) return false;
-  const c = value as Record<string, unknown>;
-  const ok = DIE_TYPES.every(
-    (t) => Number.isInteger(c[t]) && (c[t] as number) >= 0 && (c[t] as number) <= MAX_DICE_PER_TYPE,
-  );
-  if (!ok) return false;
-  const total = countDice(value as DiceConfig);
-  return total >= 1 && total <= MAX_DICE_TOTAL;
-}
-
-function load(): Composition[] {
-  try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]');
-    if (!Array.isArray(parsed)) return [];
-    return parsed
-      .filter((c) => typeof c?.id === 'string' && typeof c?.name === 'string' && isValidConfig(c?.config))
-      .map((c) => ({ id: c.id, name: c.name, config: c.config, styles: parseStyles(c.styles) }));
-  } catch {
-    return [];
-  }
-}
-
+/** Saved dice compositions, persisted in IndexedDB. Starts empty until the stored ones are loaded. */
 export function useCompositions() {
-  const [compositions, setCompositions] = useState<Composition[]>(load);
+  const [compositions, setCompositions] = useState<Composition[]>([]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(compositions));
-    } catch {
-      // Storage unavailable or full: keep working in memory.
-    }
-  }, [compositions]);
-
-  const add = useCallback((name: string, config: DiceConfig, styles: DiceStyles) => {
-    setCompositions((list) => [
-      ...list,
-      { id: crypto.randomUUID(), name, config: { ...config }, styles: parseStyles(styles) },
-    ]);
+    let active = true;
+    // @deprecated The migration step goes away together with `migrateLegacyCompositions`.
+    migrateLegacyCompositions()
+      .catch(() => undefined)
+      .then(loadCompositions)
+      .then(
+        (stored) => {
+          // Keep anything added while loading.
+          if (active) setCompositions((now) => [...stored, ...now.filter((c) => !stored.some((s) => s.name === c.name))]);
+        },
+        () => undefined,
+      );
+    return () => {
+      active = false;
+    };
   }, []);
 
-  const remove = useCallback((id: string) => {
-    setCompositions((list) => list.filter((c) => c.id !== id));
+  const add = useCallback((name: string, config: DiceConfig, styles: DiceStyles) => {
+    const composition: Composition = {
+      name,
+      config: { ...config },
+      styles: parseStyles(styles),
+    };
+    // Saving under an existing name replaces that composition in place.
+    setCompositions((list) =>
+      list.some((c) => c.name === name) ? list.map((c) => (c.name === name ? composition : c)) : [...list, composition],
+    );
+    saveComposition(composition).catch(() => undefined);
+  }, []);
+
+  const remove = useCallback((name: string) => {
+    setCompositions((list) => list.filter((c) => c.name !== name));
+    deleteComposition(name).catch(() => undefined);
   }, []);
 
   return { compositions, add, remove };

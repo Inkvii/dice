@@ -105,7 +105,7 @@ export interface HistoryEntry {
 
 /** A named dice configuration saved by the user (persisted in local storage). */
 export interface Composition {
-  id: string;
+  /** Unique; doubles as the storage key, so saving an existing name replaces it. */
   name: string;
   config: DiceConfig;
   styles: DiceStyles;
@@ -209,4 +209,23 @@ export function parseStyles(value: unknown): DiceStyles {
     };
   }
   return result;
+}
+
+function isValidConfig(value: unknown): value is DiceConfig {
+  if (typeof value !== 'object' || value === null) return false;
+  const c = value as Record<string, unknown>;
+  const ok = DIE_TYPES.every(
+    (t) => Number.isInteger(c[t]) && (c[t] as number) >= 0 && (c[t] as number) <= MAX_DICE_PER_TYPE,
+  );
+  if (!ok) return false;
+  const total = countDice(value as DiceConfig);
+  return total >= 1 && total <= MAX_DICE_TOTAL;
+}
+
+/** Reads a composition from untrusted data (storage); returns null when it is unusable. */
+export function parseComposition(value: unknown): Composition | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const c = value as Record<string, unknown>;
+  if (typeof c.name !== 'string' || c.name === '' || !isValidConfig(c.config)) return null;
+  return { name: c.name, config: { ...c.config }, styles: parseStyles(c.styles) };
 }

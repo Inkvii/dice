@@ -8,11 +8,11 @@ interface CompositionsPanelProps {
   items: readonly Composition[];
   locked: boolean;
   onApply: (composition: Composition) => void;
-  onRemove: (id: string) => void;
+  onRemove: (name: string) => void;
 }
 
 export function CompositionsPanel({ ref, id, open, items, locked, onApply, onRemove }: CompositionsPanelProps) {
-  const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const [confirmingName, setConfirmingName] = useState<string | null>(null);
 
   return (
     <div
@@ -34,25 +34,25 @@ export function CompositionsPanel({ ref, id, open, items, locked, onApply, onRem
       ) : (
         <ul className="settings-panel__list history-list">
           {items.map((item) =>
-            confirmingId === item.id ? (
-              <li key={item.id} className="composition-item composition-item--confirm">
+            confirmingName === item.name ? (
+              <li key={item.name} className="composition-item composition-item--confirm">
                 <span className="composition-item__question">Delete “{item.name}”?</span>
                 <button
                   type="button"
                   className="composition-item__btn composition-item__btn--danger"
                   onClick={() => {
-                    setConfirmingId(null);
-                    onRemove(item.id);
+                    setConfirmingName(null);
+                    onRemove(item.name);
                   }}
                 >
                   Delete
                 </button>
-                <button type="button" className="composition-item__btn" onClick={() => setConfirmingId(null)}>
+                <button type="button" className="composition-item__btn" onClick={() => setConfirmingName(null)}>
                   Cancel
                 </button>
               </li>
             ) : (
-              <li key={item.id} className="composition-item">
+              <li key={item.name} className="composition-item">
                 <button
                   type="button"
                   className="composition-item__apply"
@@ -66,7 +66,7 @@ export function CompositionsPanel({ ref, id, open, items, locked, onApply, onRem
                   type="button"
                   className="composition-item__remove"
                   aria-label={`Remove ${item.name}`}
-                  onClick={() => setConfirmingId(item.id)}
+                  onClick={() => setConfirmingName(item.name)}
                 >
                   ×
                 </button>
