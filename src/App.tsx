@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { HistoryButton } from './components/HistoryButton';
 import { HistoryPanel } from './components/HistoryPanel';
-import { CompositionsPanel } from './components/CompositionsPanel';
+import { CompositionsButton, CompositionsPanel } from './components/CompositionsPanel';
 import { DieStyleModal } from './components/DieStyleModal';
 import { DiceCanvas } from './components/DiceCanvas';
 import { ResultPopup } from './components/ResultPopup';
@@ -88,6 +88,9 @@ export default function App() {
   const panelId = useId();
   const compositionsId = useId();
   const compositionsRef = useRef<HTMLDivElement>(null);
+  // Stays as the user left it until they press the hide / show button.
+  const [compositionsVisible, setCompositionsVisible] = useState(true);
+  const [autoHideCompositions, setAutoHideCompositions] = useState(false);
   const { compositions, add: addComposition, remove: removeComposition } = useCompositions();
   const historyId = useId();
   const historyRef = useRef<HTMLButtonElement>(null);
@@ -188,12 +191,21 @@ export default function App() {
           <CompositionsPanel
             ref={compositionsRef}
             id={compositionsId}
-            open={compositions.length > 0 && !locked}
+            open={compositionsVisible && compositions.length > 0 && !locked}
             items={compositions}
             locked={locked}
-            onApply={applyComposition}
+            onApply={(c) => {
+              applyComposition(c);
+              if (autoHideCompositions) setCompositionsVisible(false);
+            }}
             onRemove={removeSaved}
+            onHide={() => setCompositionsVisible(false)}
+            autoHide={autoHideCompositions}
+            onAutoHideChange={setAutoHideCompositions}
           />
+          {!compositionsVisible && compositions.length > 0 && !locked && (
+            <CompositionsButton controlsId={compositionsId} onShow={() => setCompositionsVisible(true)} />
+          )}
         </div>
 
         {canStop && (
