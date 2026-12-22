@@ -1018,9 +1018,12 @@ button {
 }
 
 .stats__face {
+  display: flex;
+  justify-content: center;
+  min-height: 1.2em;
   margin-top: 3px;
   font-size: 9.5px;
-  text-align: center;
+  white-space: nowrap;
   color: var(--text-dim);
 }
 

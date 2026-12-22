@@ -63,12 +63,16 @@ function TotalBody({ t, scopeNote }: { t: TotalStats; scopeNote: string }) {
         </div>
       </dl>
       <div className="stats__bars" role="img" aria-label={`Distribution of ${t.label} results`}>
-        {t.buckets.map((b) => {
+        {t.buckets.map((b, i) => {
           const name = b.from === b.to ? String(b.from) : `${b.from}–${b.to}`;
+          const last = t.buckets.length - 1;
+          // Label the first and last bar (the possible min and max) and a few in between.
+          const step = Math.ceil(t.buckets.length / 8);
+          const label = i === 0 ? b.from : i === last ? b.to : i % step === 0 && last - i >= step / 2 ? b.from : null;
           return (
             <div key={b.from} className="stats__bar" title={`${name}: ${b.count}`}>
               <div className="stats__fill" style={{ height: `${(b.count / tallest) * 100}%` }} />
-              <span className="stats__face">{b.from}</span>
+              <span className="stats__face">{label}</span>
             </div>
           );
         })}

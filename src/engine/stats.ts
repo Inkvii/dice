@@ -200,7 +200,8 @@ function expectedHighest(n: number, s: number): number {
   return e;
 }
 
-const MAX_BUCKETS = 20;
+/** One bar per possible result up to this many; wider ranges are grouped. */
+const MAX_BUCKETS = 60;
 
 export function computeTotalStats(entries: readonly HistoryEntry[]): TotalStats | null {
   if (entries.length === 0) return null;
