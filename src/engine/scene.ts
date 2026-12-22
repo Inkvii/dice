@@ -109,12 +109,12 @@ function createPadTexture(label: string, padW: number, padL: number): CanvasText
   canvas.height = h;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('2D canvas not available');
-  ctx.fillStyle = '#d6402f';
+  ctx.fillStyle = '#033a6e';
   ctx.fillRect(0, 0, w, h);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = `900 ${Math.round(h * 0.102)}px system-ui, -apple-system, "Segoe UI", sans-serif`;
-  ctx.shadowColor = 'rgba(60,8,4,0.5)';
+  ctx.shadowColor = 'rgba(2,12,40,0.5)';
   ctx.shadowBlur = 8;
   ctx.shadowOffsetY = 5;
   ctx.fillStyle = '#fff4e0';
@@ -290,7 +290,7 @@ export function createStage(renderer: WebGLRenderer): Stage {
   }
 
   if (hasStem) {
-    // Trampoline: a wooden 45° wedge filling the stem, topped by a brass-framed red square pad.
+    // Trampoline: a wooden 45° wedge filling the stem, topped by a dark-framed blue square pad.
     const wedgeShape = new Shape();
     wedgeShape.moveTo(0, 0);
     wedgeShape.lineTo(sd, 0);
@@ -307,12 +307,13 @@ export function createStage(renderer: WebGLRenderer): Stage {
 
     const slope = Math.hypot(sd, sd);
     const padTex = track(createPadTexture('BOUNCE WALL', sw - 0.5, slope - 0.5));
-    const padMat = track(new MeshStandardMaterial({ map: padTex, roughness: 0.35, metalness: 0.05, emissive: '#5a0f08' }));
+    const padMat = track(new MeshStandardMaterial({ map: padTex, roughness: 0.35, metalness: 0.05, emissive: '#031c2e' }));
+    const frameMat = track(new MeshStandardMaterial({ color: '#14171d', roughness: 0.45, metalness: 0.4 }));
     const frameGeo = track(new BoxGeometry(sw + 0.1, 0.1, slope + 0.05));
     const padGeo = track(new BoxGeometry(sw - 0.5, 0.1, slope - 0.5));
     const nrm = Math.SQRT1_2; // surface normal (0, n, n)
     for (const [geo, mat, off] of [
-      [frameGeo, brassMat, 0.05],
+      [frameGeo, frameMat, 0.05],
       [padGeo, padMat, 0.1],
     ] as const) {
       const m = new Mesh(geo, mat);
