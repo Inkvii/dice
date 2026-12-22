@@ -539,7 +539,7 @@ button {
   inset: 0;
   display: grid;
   place-items: center;
-  padding: 24px;
+  padding: 4px;
   background: rgba(8, 10, 16, 0.6);
   animation: fade-in 0.3s ease both;
   z-index: 10;
@@ -548,7 +548,7 @@ button {
 .result-card {
   position: relative;
   width: min(420px, 100%);
-  max-height: min(640px, calc(100dvh - 48px));
+  max-height: min(640px, calc(100dvh - 8px));
   display: flex;
   flex-direction: column;
   padding: 28px 24px 22px;
@@ -1049,13 +1049,13 @@ button {
 }
 
 .stats__grid dt {
-  font-size: 11.5px;
+  font-size: 10.5px;
   color: var(--text-dim);
 }
 
 .stats__grid dd {
   margin: 2px 0 0;
-  font-size: 18px;
+  font-size: 15px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
