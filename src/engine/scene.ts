@@ -203,7 +203,7 @@ export function createStage(renderer: WebGLRenderer): Stage {
   table.receiveShadow = true;
   scene.add(table);
 
-  const feltTex = track(createFeltTexture('#1b5a47'));
+  const feltTex = track(createFeltTexture('#153821'));
   const floor = new Mesh(
     track(new BoxGeometry(TRAY.width, 0.3, TRAY.depth)),
     track(new MeshStandardMaterial({ map: feltTex, roughness: 0.95, metalness: 0 })),
