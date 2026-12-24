@@ -42,6 +42,10 @@ import {
   type DiceConfig,
   type DiceStyles,
   type DieResult,
+  dieExtreme,
+  dieText,
+  dieValue,
+  faceText,
   type DieType,
   type GamePhase,
   type RollResult,
@@ -72,7 +76,9 @@ interface DieInstance {
   prevRot: Quaternion;
   restTime: number;
   nudges: number;
-  value: number;
+  face: number;
+  /** Custom labels the die was built with (later style edits apply to the next throw). */
+  labels: string[];
   /** 0..1 spawn animation. */
   appear: number;
   /** Seconds until the die may be launched by the trampoline again. */
@@ -415,6 +421,7 @@ export class DiceEngine {
         def,
         mesh,
         body,
+        labels: this.styles[type].labels,
         slot,
         pos,
         rot,
@@ -423,7 +430,7 @@ export class DiceEngine {
         prevRot: rot.clone(),
         restTime: 0,
         nudges: 0,
-        value: 0,
+        face: 0,
         appear: 0,
         launchCd: 0,
         bounced: false,
@@ -523,7 +530,7 @@ export class DiceEngine {
       d.prevRot.copy(d.rot);
       d.restTime = 0;
       d.nudges = 0;
-      d.value = 0;
+      d.face = 0;
       d.bounced = false;
     }
     this.rollTime = 0;
@@ -796,7 +803,7 @@ export class DiceEngine {
       }
       const r = b.rotation();
       const reading = readUpValue(d.def, _q.set(r.x, r.y, r.z, r.w));
-      d.value = reading.value;
+      d.face = reading.face;
       // Cocked (leaning on a wall or another die): nudge it and check again.
       // After too many attempts the best-facing value is accepted.
       if (reading.dot < REST.flatDot && d.nudges < REST.maxNudges) {
@@ -811,7 +818,7 @@ export class DiceEngine {
       if (!allAtRest) {
         for (const d of this.dice) {
           const r = d.body.rotation();
-          d.value = readUpValue(d.def, _q.set(r.x, r.y, r.z, r.w)).value;
+          d.face = readUpValue(d.def, _q.set(r.x, r.y, r.z, r.w)).face;
         }
       }
       this.finishRoll();
@@ -914,19 +921,19 @@ export class DiceEngine {
   }
 
   private finishRoll(): void {
-    const dice: DieResult[] = this.dice.map((d) => ({ id: d.id, type: d.type, value: d.value }));
-    const total = dice.reduce((s, d) => s + d.value, 0);
+    const dice: DieResult[] = this.dice.map(({ id, type, face, labels }) =>
+      labels.length > 0 ? { id, type, face, label: faceText(labels, face) } : { id, type, face },
+    );
+    const total = dice.reduce((s, d) => s + dieValue(d), 0);
     this.lastResult = { dice, total };
     if (import.meta.env.DEV) {
       console.info(
-        `[dice] rolled ${dice.map((d) => `${d.type}=${d.value}`).join(', ')} → total ${total}`,
+        `[dice] rolled ${dice.map((d) => `${d.type}=${dieText(d)}`).join(', ')} → total ${total}`,
       );
     }
-    for (const d of this.dice) {
-      const variant = d.value === d.def.sides ? 'max' : d.value === 1 ? 'min' : 'classic';
-      this.factory?.setVariant(d.mesh, d.type, variant);
-    }
-    this.highlightDuration = this.dice.some((d) => d.value === d.def.sides || d.value === 1)
+    // `dice` is in the same order as `this.dice`.
+    this.dice.forEach((d, i) => this.factory?.setVariant(d.mesh, d.type, dieExtreme(dice[i]) ?? 'classic'));
+    this.highlightDuration = dice.some((d) => dieExtreme(d) !== null)
       ? GLOW_HOLD
       : REST.highlightTime;
     // Dice are at rest: play the highlight, rollComplete is emitted when it ends.
@@ -1003,12 +1010,12 @@ export class DiceEngine {
   // ---------------------------------------------------------------------------
   // Debug helpers (used for manual verification in development).
 
-  /** Current up-reading of every die (value + flatness). */
-  debugReadings(): { id: number; type: DieType; value: number; dot: number }[] {
+  /** Current up-reading of every die (face index + flatness). */
+  debugReadings(): { id: number; type: DieType; face: number; dot: number }[] {
     return this.dice.map((d) => {
       const r = d.body.rotation();
       const reading = readUpValue(d.def, _q.set(r.x, r.y, r.z, r.w));
-      return { id: d.id, type: d.type, value: reading.value, dot: Number(reading.dot.toFixed(3)) };
+      return { id: d.id, type: d.type, face: reading.face, dot: Number(reading.dot.toFixed(3)) };
     });
   }
 

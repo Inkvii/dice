@@ -1,5 +1,5 @@
 import { CanvasTexture, Color, SRGBColorSpace } from 'three';
-import type { DieStyle } from '../types';
+import { faceText, type DieStyle } from '../types';
 import type { DieDefinition } from './definitions';
 import type { AtlasLayout, FaceLayout } from './geometry';
 
@@ -85,26 +85,26 @@ function drawFaceNumerals(
   def: DieDefinition,
   face: DieDefinition['faces'][number],
   f: FaceLayout,
+  { labelSize, labels }: DieStyle,
   fill?: string,
   shadow?: boolean,
 ) {
-    if (def.readMode === 'vertex') {
-      // d4: one number near each corner, pointing towards that corner.
-      const size = f.inradiusPx * 0.62;
-      face.vertexIndices.forEach((vi, k) => {
-        const c = f.corners[k];
-        const pos = { x: c.x * 0.5, y: c.y * 0.5 };
-        const angle = Math.atan2(c.x, c.y);
-        drawNumeral(ctx, String(def.vertexValues[vi]), f.cx + pos.x * f.scale, f.cy - pos.y * f.scale, size, angle, size, fill, shadow);
-      });
-    } else {
-      const sides = face.vertexIndices.length;
-      const factor = sides === 3 ? 1.05 : sides === 4 ? 1.05 : 0.95;
-      const size = f.inradiusPx * factor;
-      // Shift triangle numerals slightly towards the "up" vertex for optical centring.
-      const offsetY = sides === 3 ? f.inradiusPx * 0.08 : 0;
-      drawNumeral(ctx, String(face.value), f.cx, f.cy - offsetY, size, 0, f.inradiusPx * 1.45, fill, shadow);
-    }
+  // `labelSize` is relative to the face: to the diameter of its inscribed circle.
+  const size = f.inradiusPx * 2 * labelSize;
+  if (def.readMode === 'vertex') {
+    // d4: one label near each corner, pointing towards that corner.
+    face.vertexIndices.forEach((vi, k) => {
+      const c = f.corners[k];
+      const pos = { x: c.x * 0.5, y: c.y * 0.5 };
+      const angle = Math.atan2(c.x, c.y);
+      drawNumeral(ctx, faceText(labels, vi), f.cx + pos.x * f.scale, f.cy - pos.y * f.scale, size, angle, Math.max(size, f.inradiusPx * 0.8), fill, shadow);
+    });
+  } else {
+    // Shift triangle labels slightly towards the "up" vertex for optical centring.
+    const offsetY = face.vertexIndices.length === 3 ? f.inradiusPx * 0.08 : 0;
+    // Wide labels are shrunk to stay on the face.
+    drawNumeral(ctx, faceText(labels, face.index), f.cx, f.cy - offsetY, size, 0, f.inradiusPx * 1.7, fill, shadow);
+  }
 }
 
 /** Procedurally draws the number atlas for one die type. */
@@ -146,7 +146,7 @@ export function createDieTexture(def: DieDefinition, atlas: AtlasLayout, style: 
       ctx.restore();
     }
 
-    drawFaceNumerals(ctx, def, face, f, style.number);
+    drawFaceNumerals(ctx, def, face, f, style, style.number);
   });
 
   const texture = new CanvasTexture(canvas);
@@ -159,7 +159,7 @@ export function createDieTexture(def: DieDefinition, atlas: AtlasLayout, style: 
  * Transparent overlay holding the edges (bevels, gaps and a thin rim inside
  * each face) and the numerals, all in `edgeColor`. The rest stays transparent.
  */
-export function createEdgeTexture(def: DieDefinition, atlas: AtlasLayout, edgeColor: string): CanvasTexture {
+export function createEdgeTexture(def: DieDefinition, atlas: AtlasLayout, edgeColor: string, style: DieStyle): CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = atlas.width;
   canvas.height = atlas.height;
@@ -182,7 +182,7 @@ export function createEdgeTexture(def: DieDefinition, atlas: AtlasLayout, edgeCo
     ctx.stroke();
     ctx.restore();
     // Numerals take the edge colour too.
-    drawFaceNumerals(ctx, def, face, f, edgeColor, false);
+    drawFaceNumerals(ctx, def, face, f, style, edgeColor, false);
   });
 
   const texture = new CanvasTexture(canvas);

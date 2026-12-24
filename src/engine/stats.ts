@@ -1,4 +1,4 @@
-import { DIE_SIDES, DIE_TYPES, pickedDieIndex, type DieType, type HistoryEntry, type RollMode } from './types';
+import { DIE_SIDES, DIE_TYPES, dieCategory, dieText, dieValue, pickedDieIndex, type DieCategory, type DieType, type HistoryEntry, type RollMode } from './types';
 
 export interface DieTypeStats {
   type: DieType;
@@ -10,7 +10,7 @@ export interface DieTypeStats {
   /** Dice that showed the highest / lowest face. */
   maxes: number;
   mins: number;
-  /** How often each face came up; index 0 is face 1. */
+  /** How often each face came up, by face index. */
   faces: number[];
   median: number;
   stdDev: number;
@@ -59,7 +59,7 @@ function fairnessOf(faces: readonly number[], count: number): Fairness | null {
   return { pValue, suspicious: pValue < 0.01 };
 }
 
-/** Aggregates every die of the history by type. Types that were never rolled are left out. */
+/** Aggregates every numeric die of the history by type. Types that were never rolled are left out. */
 export function computeStats(entries: readonly HistoryEntry[]): DieTypeStats[] {
   const stats = new Map<DieType, DieTypeStats>();
   const sums = new Map<DieType, number>();
@@ -67,6 +67,9 @@ export function computeStats(entries: readonly HistoryEntry[]): DieTypeStats[] {
   const runs = new Map<DieType, { max: number; min: number; high: number }>();
   for (const entry of entries) {
     for (const die of entry.result.dice) {
+      // Categorical faces have no order or average, so none of these numbers apply.
+      if (dieCategory(die) !== 'numeric') continue;
+      const value = dieValue(die);
       const sides = DIE_SIDES[die.type];
       let s = stats.get(die.type);
       if (!s) {
@@ -93,20 +96,20 @@ export function computeStats(entries: readonly HistoryEntry[]): DieTypeStats[] {
       }
       const run = runs.get(die.type)!;
       s.count++;
-      sums.set(die.type, (sums.get(die.type) ?? 0) + die.value);
-      squares.set(die.type, (squares.get(die.type) ?? 0) + die.value ** 2);
-      if (die.value === sides) s.maxes++;
-      if (die.value === 1) s.mins++;
-      run.max = die.value === sides ? run.max + 1 : 0;
-      run.min = die.value === 1 ? run.min + 1 : 0;
-      run.high = die.value > s.expected ? run.high + 1 : 0;
+      sums.set(die.type, (sums.get(die.type) ?? 0) + value);
+      squares.set(die.type, (squares.get(die.type) ?? 0) + value ** 2);
+      if (value === sides) s.maxes++;
+      if (value === 1) s.mins++;
+      run.max = value === sides ? run.max + 1 : 0;
+      run.min = value === 1 ? run.min + 1 : 0;
+      run.high = value > s.expected ? run.high + 1 : 0;
       s.maxStreak = Math.max(s.maxStreak, run.max);
       s.minStreak = Math.max(s.minStreak, run.min);
       s.highStreak = Math.max(s.highStreak, run.high);
-      if (die.value > s.expected) s.currentStreak = s.currentStreak > 0 ? s.currentStreak + 1 : 1;
-      else if (die.value < s.expected) s.currentStreak = s.currentStreak < 0 ? s.currentStreak - 1 : -1;
+      if (value > s.expected) s.currentStreak = s.currentStreak > 0 ? s.currentStreak + 1 : 1;
+      else if (value < s.expected) s.currentStreak = s.currentStreak < 0 ? s.currentStreak - 1 : -1;
       else s.currentStreak = 0;
-      if (die.value >= 1 && die.value <= sides) s.faces[die.value - 1]++;
+      if (die.face >= 0 && die.face < sides) s.faces[die.face]++;
     }
   }
   return DIE_TYPES.filter((t) => stats.has(t)).map((t) => {
@@ -133,7 +136,10 @@ export function computeStats(entries: readonly HistoryEntry[]): DieTypeStats[] {
 
 /** Identifies the dice set of a throw (e.g. 2×d6 + 1×d20), ignoring roll mode. */
 export function compositionKey(entry: HistoryEntry): string {
-  return DIE_TYPES.map((t) => entry.result.dice.filter((d) => d.type === t).length).join(',');
+  // Label dice are counted apart: a set with them must not mix into the totals of a numeric one.
+  const count = (t: DieType, category: DieCategory) =>
+    entry.result.dice.filter((d) => d.type === t && dieCategory(d) === category).length;
+  return DIE_TYPES.map((t) => `${count(t, 'numeric')}/${count(t, 'categorical')}`).join(',');
 }
 
 /** Groups throws by saved composition name when there is one, else by the plain dice set; ignores roll mode. */
@@ -145,7 +151,14 @@ export function groupKey(entry: HistoryEntry): string {
 /** The number the player saw as the result of a throw: the picked die under (dis)advantage, else the sum. */
 export function entryValue(entry: HistoryEntry): number {
   const index = pickedDieIndex(entry.result.dice, entry.mode);
-  return index >= 0 ? entry.result.dice[index].value : entry.result.total;
+  const picked = entry.result.dice[index];
+  return picked ? dieValue(picked) : entry.result.total;
+}
+
+/** `entryValue` as text; a throw of label dice only has no number, so it lists the labels. */
+export function entryText(entry: HistoryEntry): string {
+  const { dice } = entry.result;
+  return dice.every((d) => dieCategory(d) === 'categorical') ? dice.map(dieText).join(', ') : String(entryValue(entry));
 }
 
 /** A dice set together with the roll mode it was thrown in, e.g. "1d20 + 2d6" or "2d20 · adv". */
@@ -207,9 +220,9 @@ export function computeTotalStats(entries: readonly HistoryEntry[]): TotalStats 
   if (entries.length === 0) return null;
   const first = entries[0];
   const mode: RollMode = first.mode;
-  const counts = DIE_TYPES.map((t) => ({ t, n: first.result.dice.filter((d) => d.type === t).length })).filter(
-    (x) => x.n > 0,
-  );
+  const numeric = first.result.dice.filter((d) => dieCategory(d) === 'numeric');
+  if (numeric.length === 0) return null;
+  const counts = DIE_TYPES.map((t) => ({ t, n: numeric.filter((d) => d.type === t).length })).filter((x) => x.n > 0);
   let possibleMin: number;
   let possibleMax: number;
   let expected: number;

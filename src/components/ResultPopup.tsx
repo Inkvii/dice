@@ -4,7 +4,7 @@ import { StatsView } from './StatsView';
 import { computeStats, computeTotalStats, groupKey, setKey } from '../engine/stats';
 import { useCountUp } from '../hooks/useCountUp';
 import { useEscapeKey } from '../hooks/useEscapeKey';
-import { DIE_SIDES, DIE_TYPES, pickedDieIndex, type HistoryEntry, type RollMode, type RollResult } from '../engine/types';
+import { DIE_TYPES, dieCategory, dieExtreme, dieText, dieValue, pickedDieIndex, type HistoryEntry, type RollMode, type RollResult } from '../engine/types';
 
 interface ResultPopupProps {
   result: RollResult;
@@ -22,10 +22,11 @@ export function ResultPopup({ result, mode, onRollAgain, onClose, actionLabel = 
   const [showStats, setShowStats] = useState(false);
   const pickedIndex = pickedDieIndex(result.dice, mode);
   const picked = pickedIndex >= 0 ? result.dice[pickedIndex] : null;
-  const shownTotal = picked ? picked.value : result.total;
+  const shownTotal = picked ? dieValue(picked) : result.total;
   const primaryRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const total = useCountUp(shownTotal);
+  const labelsOnly = result.dice.every((d) => dieCategory(d) === 'categorical');
 
   // Sort by die type (d4 → d20), then by id for a stable order.
   const rows = useMemo(
@@ -99,12 +100,18 @@ export function ResultPopup({ result, mode, onRollAgain, onClose, actionLabel = 
         </button>
 
         <h2 id="result-title" className="result-card__eyebrow">
-          {mode === 'classic' ? 'Total' : mode === 'advantage' ? 'Advantage' : 'Disadvantage'}
+          {labelsOnly ? 'Result' : mode === 'classic' ? 'Total' : mode === 'advantage' ? 'Advantage' : 'Disadvantage'}
         </h2>
-        <div className="result-card__total" aria-hidden="true">
-          {total}
-        </div>
-        <span className="visually-hidden">{shownTotal}</span>
+        {!labelsOnly ? (
+          <>
+            <div className="result-card__total" aria-hidden="true">
+              {total}
+            </div>
+            <span className="visually-hidden">{shownTotal}</span>
+          </>
+        ) : (
+          result.dice.length === 1 && <div className="result-card__total result-card__total--label">{dieText(result.dice[0])}</div>
+        )}
         <p id="result-summary" className="result-card__summary">
           {summary}
         </p>
@@ -120,8 +127,9 @@ export function ResultPopup({ result, mode, onRollAgain, onClose, actionLabel = 
         ) : (
         <ul className="result-list">
           {rows.map((die, index) => {
-            const max = die.value === DIE_SIDES[die.type];
-            const min = die.value === 1;
+            const extreme = dieExtreme(die);
+            const max = extreme === 'max';
+            const min = extreme === 'min';
             const dropped = picked !== null && die.id !== picked.id;
             const cls = dropped ? ' result-row--dropped' : max ? ' result-row--max' : min ? ' result-row--min' : '';
             return (
@@ -129,8 +137,8 @@ export function ResultPopup({ result, mode, onRollAgain, onClose, actionLabel = 
                 <DieChip type={die.type} size={26} />
                 <span className="result-row__type">{die.type}</span>
                 {max && <span className="result-row__badge">max</span>}
-                {min && !max && <span className="result-row__badge">min</span>}
-                <span className="result-row__value">{die.value}</span>
+                {min && <span className="result-row__badge">min</span>}
+                <span className="result-row__value">{dieText(die)}</span>
               </li>
             );
           })}

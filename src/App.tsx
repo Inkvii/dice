@@ -18,6 +18,7 @@ import { useOnClickOutside } from './hooks/useOnClickOutside';
 import {
   countDice,
   DEFAULT_DICE_CONFIG,
+  DIE_TYPES,
   isSingleType,
   MAX_DICE_PER_TYPE,
   MAX_DICE_TOTAL,
@@ -54,7 +55,9 @@ export default function App() {
   const [styleTarget, setStyleTarget] = useState<DieType | null>(null);
 
   const [rollMode, setRollMode] = useState<RollMode>('classic');
-  const canChooseMode = isSingleType(config) && countDice(config) > 1;
+  // Label dice have no highest or lowest, so (dis)advantage needs numeric ones.
+  const canChooseMode =
+    isSingleType(config) && countDice(config) > 1 && DIE_TYPES.every((t) => config[t] === 0 || styles[t].labels.length === 0);
   const effectiveMode: RollMode = canChooseMode ? rollMode : 'classic';
 
   const [panel, setPanel] = useState<'settings' | 'history' | null>(null);

@@ -2,8 +2,10 @@ import { BufferGeometry, CanvasTexture, Mesh, MeshPhysicalMaterial } from 'three
 import {
   defaultStyles,
   EDGE_STYLES,
+  sameLabels,
   sameStyle,
   type DiceStyles,
+  type DieStyle,
   type DieType,
   type DieVariant,
 } from '../types';
@@ -53,8 +55,22 @@ export class DiceFactory {
       a.texture.dispose();
       a.texture = createDieTexture(a.def, a.atlas, styles[type]);
       a.texture.anisotropy = this.anisotropy;
+      const old = this.styles[type];
+      if (old.labelSize !== styles[type].labelSize || !sameLabels(old.labels, styles[type].labels)) {
+        for (const t of Object.values(a.edgeTextures)) t.dispose();
+        a.edgeTextures = this.createEdgeTextures(a.def, a.atlas, styles[type]);
+      }
     }
     this.styles = styles;
+  }
+
+  private createEdgeTextures(def: DieDefinition, atlas: AtlasLayout, style: DieStyle): Record<EdgeVariant, CanvasTexture> {
+    const create = (variant: EdgeVariant) => {
+      const texture = createEdgeTexture(def, atlas, EDGE_STYLES[variant].color, style);
+      texture.anisotropy = this.anisotropy;
+      return texture;
+    };
+    return { min: create('min'), max: create('max') };
   }
 
   private disposeAssets(a: DieAssets): void {
@@ -69,12 +85,8 @@ export class DiceFactory {
       const def = getDieDefinition(type);
       const { geometry, hullPoints, atlas } = buildDieGeometry(def, this.styles[type].bevel);
       const texture = createDieTexture(def, atlas, this.styles[type]);
-      const edgeTextures: Record<EdgeVariant, CanvasTexture> = {
-        min: createEdgeTexture(def, atlas, EDGE_STYLES.min.color),
-        max: createEdgeTexture(def, atlas, EDGE_STYLES.max.color),
-      };
+      const edgeTextures = this.createEdgeTextures(def, atlas, this.styles[type]);
       texture.anisotropy = this.anisotropy;
-      for (const t of Object.values(edgeTextures)) t.anisotropy = this.anisotropy;
       a = { def, atlas, geometry, texture, edgeTextures, hullPoints };
       this.assets.set(type, a);
     }

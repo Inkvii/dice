@@ -1,5 +1,5 @@
 import { openDB, type DBSchema } from 'idb';
-import { parseComposition, type Composition, type HistoryEntry } from './types';
+import { parseComposition, type Composition, type DieResult, type HistoryEntry, type RollResult } from './types';
 
 /** One persisted throw; the auto-increment key is assigned by IndexedDB. */
 export type StoredThrow = Omit<HistoryEntry, 'id'> & { sessionId: number };
@@ -66,12 +66,21 @@ export function saveThrow(entry: HistoryEntry): Promise<void> {
   });
 }
 
+/** Throws stored before faces were keyed by index carry a 1-based `value` instead of `face`. */
+function upgradeResult(result: RollResult): RollResult {
+  const dice = result.dice.map((d) => {
+    const { value, ...die } = d as DieResult & { value?: number };
+    return value === undefined ? d : { ...die, face: value - 1 };
+  });
+  return { ...result, dice };
+}
+
 /** Every throw ever stored, oldest first, shaped like in-memory history entries. */
 export function loadAllThrows(): Promise<HistoryEntry[]> {
   return enqueue(async () => {
     const db = await dbPromise;
     const all = await db.getAll('throws');
-    return all.map(({ sessionId: _s, ...rest }, id) => ({ ...rest, id }));
+    return all.map(({ sessionId: _s, ...rest }, id) => ({ ...rest, result: upgradeResult(rest.result), id }));
   });
 }
 

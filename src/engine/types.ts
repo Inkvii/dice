@@ -10,6 +10,53 @@ export const DIE_SIDES: Readonly<Record<DieType, number>> = {
   d20: 20,
 };
 
+/**
+ * What the faces of a die mean:
+ *  - 'numeric':     faces are numbers; they are summed
+ *  - 'categorical': faces are labels; no total or stats
+ * A die with any custom face label is categorical.
+ */
+export type DieCategory = 'numeric' | 'categorical';
+
+export const MAX_LABEL_LENGTH = 12;
+
+/** What a face shows: its custom label, else its number. `face` is the 0-based face index. */
+export function faceText(labels: readonly string[], face: number): string {
+  return labels[face] || String(face + 1);
+}
+
+/**
+ * Canonical form of custom labels: one entry per face ('' = the standard number),
+ * or an empty array when every face is standard.
+ */
+export function normalizeLabels(type: DieType, labels: readonly unknown[]): string[] {
+  const result = Array.from({ length: DIE_SIDES[type] }, (_, i) => {
+    const raw = labels[i];
+    const text = typeof raw === 'string' ? raw.trim().slice(0, MAX_LABEL_LENGTH) : '';
+    return text === String(i + 1) ? '' : text;
+  });
+  return result.some((text) => text !== '') ? result : [];
+}
+
+export function dieCategory(die: DieResult): DieCategory {
+  return die.label === undefined ? 'numeric' : 'categorical';
+}
+
+/** What the rolled face of a die shows. */
+export function dieText(die: DieResult): string {
+  return die.label ?? String(die.face + 1);
+}
+
+/** Numeric worth of a rolled die; 0 for categorical dice, which don't add to totals. */
+export function dieValue(die: DieResult): number {
+  return dieCategory(die) === 'numeric' ? die.face + 1 : 0;
+}
+
+/** Whether a die shows its last or first face. Goes by face index, so it applies to label dice too. */
+export function dieExtreme(die: DieResult): 'min' | 'max' | null {
+  return die.face === DIE_SIDES[die.type] - 1 ? 'max' : die.face === 0 ? 'min' : null;
+}
+
 /** Base colour per die type (shared by the 3D dice and the UI chips). */
 export const DIE_COLORS: Readonly<Record<DieType, string>> = {
   d4: '#18a58c',
@@ -55,7 +102,10 @@ export interface DieResult {
   /** Stable id of the die within the current set (usable as a React key). */
   id: number;
   type: DieType;
-  value: number;
+  /** 0-based index of the face that came up. */
+  face: number;
+  /** What the face showed; only set on categorical dice. Kept so history survives later label edits. */
+  label?: string;
 }
 
 export interface RollResult {
@@ -86,10 +136,11 @@ export function isSingleType(config: DiceConfig): boolean {
 
 /** Index of the die that counts under the mode (-1 for classic: all dice count). */
 export function pickedDieIndex(dice: readonly DieResult[], mode: RollMode): number {
-  if (mode === 'classic' || dice.length === 0) return -1;
+  // Labels have no order, so there is no highest or lowest die to pick.
+  if (mode === 'classic' || dice.length === 0 || dice.some((d) => dieCategory(d) !== 'numeric')) return -1;
   let best = 0;
   for (let i = 1; i < dice.length; i++) {
-    if (mode === 'advantage' ? dice[i].value > dice[best].value : dice[i].value < dice[best].value) best = i;
+    if (mode === 'advantage' ? dieValue(dice[i]) > dieValue(dice[best]) : dieValue(dice[i]) < dieValue(dice[best])) best = i;
   }
   return best;
 }
@@ -148,6 +199,14 @@ const LEGACY_FINISHES: Record<string, DieSurface> = {
 /** Bevel size is a multiplier of each die type's default chamfer (1 = default). */
 export const BEVEL_RANGE = { min: 0, max: 2, default: 1 } as const;
 
+/**
+ * Label size is the font size as a fraction of the face: of the diameter of the
+ * circle inscribed in it. The d4 prints three labels per face, so it allows less.
+ */
+export function labelSizeRange(type: DieType): { min: number; max: number } {
+  return type === 'd4' ? { min: 0.15, max: 0.45 } : { min: 0.2, max: 0.7 };
+}
+
 export interface DieStyle extends DieSurface {
   /** Multiplier of the default bevel (chamfer) width. */
   bevel: number;
@@ -157,16 +216,20 @@ export interface DieStyle extends DieSurface {
   edge: string;
   /** Colour of the numerals. */
   number: string;
+  /** Label (numeral) size as a fraction of the face, see `labelSizeRange`. */
+  labelSize: number;
+  /** Custom face labels by face index, in the form of `normalizeLabels`. */
+  labels: string[];
 }
 
 export type DiceStyles = Record<DieType, DieStyle>;
 
 const BUILT_IN_STYLES: Record<DieType, DieStyle> = {
-  d4: { face: '#ffc64d', edge: '#ffc766', number: '#000000', bevel: 2, roughness: 0, metalness: 1, clearcoat: 1, clearcoatRoughness: 1 },
-  d6: { face: '#ffffff', edge: '#ffffff', number: '#000000', bevel: 1.4, roughness: 0.19, metalness: 1, clearcoat: 1, clearcoatRoughness: 0 },
-  d8: { face: '#254279', edge: '#214582', number: '#ffffff', bevel: 0.33, roughness: 1, metalness: 0.24, clearcoat: 0.23, clearcoatRoughness: 0.74 },
-  d12: { face: '#7a0000', edge: '#940000', number: '#ffffff', bevel: 1.32, roughness: 0.32, metalness: 0.66, clearcoat: 0.26, clearcoatRoughness: 0.18 },
-  d20: { face: '#c78800', edge: '#a87b00', number: '#ffffff', bevel: 0.42, roughness: 0.21, metalness: 0.69, clearcoat: 0.41, clearcoatRoughness: 0.18 },
+  d4: { face: '#ffc64d', edge: '#ffc766', number: '#000000', bevel: 2, roughness: 0, metalness: 1, clearcoat: 1, clearcoatRoughness: 1, labelSize: 0.31, labels: [] },
+  d6: { face: '#ffffff', edge: '#ffffff', number: '#000000', bevel: 1.4, roughness: 0.19, metalness: 1, clearcoat: 1, clearcoatRoughness: 0, labelSize: 0.52, labels: [] },
+  d8: { face: '#254279', edge: '#214582', number: '#ffffff', bevel: 0.33, roughness: 1, metalness: 0.24, clearcoat: 0.23, clearcoatRoughness: 0.74, labelSize: 0.52, labels: [] },
+  d12: { face: '#7a0000', edge: '#940000', number: '#ffffff', bevel: 1.32, roughness: 0.32, metalness: 0.66, clearcoat: 0.26, clearcoatRoughness: 0.18, labelSize: 0.48, labels: [] },
+  d20: { face: '#c78800', edge: '#a87b00', number: '#ffffff', bevel: 0.42, roughness: 0.21, metalness: 0.69, clearcoat: 0.41, clearcoatRoughness: 0.18, labelSize: 0.52, labels: [] },
 };
 
 export function defaultStyle(type: DieType): DieStyle {
@@ -177,8 +240,12 @@ export function defaultStyles(): DiceStyles {
   return Object.fromEntries(DIE_TYPES.map((t) => [t, defaultStyle(t)])) as DiceStyles;
 }
 
+export function sameLabels(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((text, i) => text === b[i]);
+}
+
 export function sameStyle(a: DieStyle, b: DieStyle): boolean {
-  return a.face === b.face && a.edge === b.edge && a.number === b.number && a.bevel === b.bevel && SURFACE_KEYS.every((k) => a[k] === b[k]);
+  return a.face === b.face && a.edge === b.edge && a.number === b.number && a.bevel === b.bevel && a.labelSize === b.labelSize && sameLabels(a.labels, b.labels) && SURFACE_KEYS.every((k) => a[k] === b[k]);
 }
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
@@ -208,6 +275,11 @@ export function parseStyles(value: unknown): DiceStyles {
         typeof r.bevel === 'number' && Number.isFinite(r.bevel)
           ? Math.min(BEVEL_RANGE.max, Math.max(BEVEL_RANGE.min, r.bevel))
           : base.bevel,
+      labelSize:
+        typeof r.labelSize === 'number' && Number.isFinite(r.labelSize)
+          ? Math.min(labelSizeRange(type).max, Math.max(labelSizeRange(type).min, r.labelSize))
+          : base.labelSize,
+      labels: Array.isArray(r.labels) ? normalizeLabels(type, r.labels) : base.labels,
     };
   }
   return result;

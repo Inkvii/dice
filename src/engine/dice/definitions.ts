@@ -9,8 +9,8 @@ export interface FaceDef {
   vertexIndices: number[];
   normal: Vector3;
   centroid: Vector3;
-  /** Value printed on the face (unused for the d4, which prints corner values). */
-  value: number;
+  /** 0-based index of the face's content (unused for the d4, which keys its content by vertex). */
+  index: number;
   /** In-plane unit vector the numeral's "up" points to. */
   up: Vector3;
 }
@@ -27,8 +27,6 @@ export interface DieDefinition {
    *  - 'vertex': the vertex that points up (d4)
    */
   readMode: 'face' | 'vertex';
-  /** d4 only: value of each vertex (same indexing as `vertices`). */
-  vertexValues: number[];
   /** Unit directions from the centre to each vertex (for 'vertex' read mode). */
   vertexDirs: Vector3[];
   /** Absolute width of the chamfer on the edges, in world units. */
@@ -179,13 +177,11 @@ function build(type: DieType): DieDefinition {
   const sides = ordered.length;
 
   let values: number[];
-  let vertexValues: number[] = [];
   if (type === 'd4') {
-    // Corner numbering: every vertex carries one value; each face shows the
-    // values of its three corners. Face i is opposite vertex i, so it is the
-    // face lying on the table when vertex i points up.
-    vertexValues = [1, 2, 3, 4];
-    values = vertexValues.slice();
+    // Corner numbering: vertex i carries content i; each face shows the content
+    // of its three corners. Face i is opposite vertex i, so it is the face lying
+    // on the table when vertex i points up.
+    values = [1, 2, 3, 4];
   } else if (type === 'd6') {
     // Right-handed standard layout: 1 top, 2 front, 3 right (1-2-3 counter-clockwise).
     const pick = (axis: Vector3) => normals.findIndex((m) => m.dot(axis) > 0.999);
@@ -217,7 +213,7 @@ function build(type: DieType): DieDefinition {
       // Triangles and pentagons: numeral points to a vertex.
       up = toVertex;
     }
-    return { vertexIndices: vi, normal: o.normal, centroid: o.centroid, value: values[i], up };
+    return { vertexIndices: vi, normal: o.normal, centroid: o.centroid, index: values[i] - 1, up };
   });
 
   return {
@@ -226,7 +222,6 @@ function build(type: DieType): DieDefinition {
     vertices,
     faces,
     readMode: type === 'd4' ? 'vertex' : 'face',
-    vertexValues,
     vertexDirs: vertices.map((v) => v.clone().normalize()),
     bevel: BEVEL[type],
   };
@@ -247,13 +242,14 @@ const _up = new Vector3();
 const _inv = new Quaternion();
 
 export interface UpReading {
-  value: number;
+  /** 0-based content index that is up. */
+  face: number;
   /** Dot product of the best face normal / vertex direction with world up (1 = perfectly flat). */
   dot: number;
 }
 
 /**
- * Reads the value facing up for a die with the given world rotation.
+ * Reads the face index that is up for a die with the given world rotation.
  * Faces: the face whose world-space normal has the highest dot with (0, 1, 0).
  * d4: the vertex whose world-space direction has the highest dot with (0, 1, 0).
  */
@@ -262,13 +258,13 @@ export function readUpValue(def: DieDefinition, rotation: Quaternion): UpReading
   _inv.copy(rotation).invert();
   _up.set(0, 1, 0).applyQuaternion(_inv);
   let best = -Infinity;
-  let value = 0;
+  let face = 0;
   if (def.readMode === 'vertex') {
     def.vertexDirs.forEach((d, i) => {
       const dot = d.dot(_up);
       if (dot > best) {
         best = dot;
-        value = def.vertexValues[i];
+        face = i;
       }
     });
   } else {
@@ -276,9 +272,9 @@ export function readUpValue(def: DieDefinition, rotation: Quaternion): UpReading
       const dot = f.normal.dot(_up);
       if (dot > best) {
         best = dot;
-        value = f.value;
+        face = f.index;
       }
     }
   }
-  return { value, dot: best };
+  return { face, dot: best };
 }

@@ -1,7 +1,7 @@
 import { useEffect, useState, type Ref } from 'react';
 import { clearHistory, loadAllThrows } from '../engine/db';
-import { computeStats, computeTotalStats, diceLabel, setKey, setLabel } from '../engine/stats';
-import { DIE_TYPES, pickedDieIndex, type HistoryEntry } from '../engine/types';
+import { computeStats, computeTotalStats, diceLabel, entryText, setKey, setLabel } from '../engine/stats';
+import { DIE_TYPES, type HistoryEntry } from '../engine/types';
 import { StatsView } from './StatsView';
 
 interface HistoryPanelProps {
@@ -26,11 +26,6 @@ function summarize(entry: HistoryEntry): string {
     .filter((x) => x.n > 0)
     .map((x) => `${x.n}${x.t}`)
     .join(' + ');
-}
-
-function entryTotal(entry: HistoryEntry): number {
-  const index = pickedDieIndex(entry.result.dice, entry.mode);
-  return index >= 0 ? entry.result.dice[index].value : entry.result.total;
 }
 
 type Scope = 'session' | 'global';
@@ -94,7 +89,7 @@ function Stats({ entries }: { entries: readonly HistoryEntry[] }) {
         </select>
       )}
       {all.length === 0 ? (
-        <p className="settings-panel__note">Roll some dice to see stats.</p>
+        <p className="settings-panel__note">{source.length === 0 ? 'Roll some dice to see stats.' : 'Label dice have no stats.'}</p>
       ) : (
         <StatsView key={chosen} stats={all} total={total} scopeNote={scope === 'global' ? 'All saved throws.' : 'This session only.'} />
       )}
@@ -182,7 +177,7 @@ export function HistoryPanel({ ref, id, open, entries, onSelect }: HistoryPanelP
           {[...entries].reverse().map((entry) => (
             <li key={entry.id}>
               <button type="button" className="history-item" onClick={() => onSelect(entry)}>
-                <span className="history-item__total">{entryTotal(entry)}</span>
+                <span className="history-item__total">{entryText(entry)}</span>
                 <span className="history-item__dice">
                   {summarize(entry)}
                   {entry.mode !== 'classic' && ` · ${entry.mode === 'advantage' ? 'adv' : 'dis'}`}
