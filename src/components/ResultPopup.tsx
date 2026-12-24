@@ -4,7 +4,7 @@ import { StatsView } from './StatsView';
 import { computeStats, computeTotalStats, groupKey, setKey } from '../engine/stats';
 import { useCountUp } from '../hooks/useCountUp';
 import { useEscapeKey } from '../hooks/useEscapeKey';
-import { DIE_TYPES, dieCategory, dieExtreme, dieText, dieValue, pickedDieIndex, type HistoryEntry, type RollMode, type RollResult } from '../engine/types';
+import { DIE_TYPES, dieCategory, dieExtreme, dieGlow, dieText, dieValue, pickedDieIndex, type HistoryEntry, type RollMode, type RollResult } from '../engine/types';
 
 interface ResultPopupProps {
   result: RollResult;
@@ -131,9 +131,19 @@ export function ResultPopup({ result, mode, onRollAgain, onClose, actionLabel = 
             const max = extreme === 'max';
             const min = extreme === 'min';
             const dropped = picked !== null && die.id !== picked.id;
-            const cls = dropped ? ' result-row--dropped' : max ? ' result-row--max' : min ? ' result-row--min' : '';
+            // Custom glows have no min / max meaning: the row just takes the colour.
+            const glow = die.glow === undefined ? null : dieGlow(die);
+            const cls = dropped
+              ? ' result-row--dropped'
+              : glow
+                ? ' result-row--glow'
+                : max
+                  ? ' result-row--max'
+                  : min
+                    ? ' result-row--min'
+                    : '';
             return (
-              <li key={die.id} className={`result-row${cls}`} style={{ '--i': Math.min(index, 12) } as CSSProperties}>
+              <li key={die.id} className={`result-row${cls}`} style={{ '--i': Math.min(index, 12), '--glow': glow ?? undefined } as CSSProperties}>
                 <DieChip type={die.type} size={26} />
                 <span className="result-row__type">{die.type}</span>
                 {max && <span className="result-row__badge">max</span>}

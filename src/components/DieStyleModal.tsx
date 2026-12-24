@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useEscapeKey } from '../hooks/useEscapeKey';
-import { BEVEL_RANGE, DIE_SIDES, MAX_LABEL_LENGTH, defaultStyle, labelSizeRange, normalizeLabels, type DieStyle, type DieType } from '../engine/types';
+import { BEVEL_RANGE, DIE_SIDES, MAX_LABEL_LENGTH, defaultGlows, defaultStyle, labelSizeRange, normalizeGlows, normalizeLabels, type DieStyle, type DieType } from '../engine/types';
 import { DiePreview } from './DiePreview';
 
 interface DieStyleModalProps {
@@ -36,10 +36,18 @@ export function DieStyleModal({ type, style, onConfirm, onCancel }: DieStyleModa
     setTexts(next);
     setDraft((d) => ({ ...d, labels: normalizeLabels(type, next) }));
   };
+  const glows = draft.glows.length > 0 ? draft.glows : defaultGlows(type);
+  const setGlow = (face: number, color: string) =>
+    setDraft((d) => ({
+      ...d,
+      glows: normalizeGlows(type, (d.glows.length > 0 ? d.glows : defaultGlows(type)).map((old, i) => (i === face ? color : old))),
+    }));
   // Resets only what the open tab shows.
   const reset = () => {
-    if (tab === 'values') editLabels(texts.map(() => ''));
-    else setDraft((d) => ({ ...defaultStyle(type), labels: d.labels }));
+    if (tab === 'values') {
+      editLabels(texts.map(() => ''));
+      setDraft((d) => ({ ...d, glows: [] }));
+    } else setDraft((d) => ({ ...defaultStyle(type), labels: d.labels, glows: d.glows }));
   };
   useEscapeKey(onCancel);
   const sliders = [{ key: 'labelSize' as const, label: 'Label size', ...labelSizeRange(type), percent: true }, ...SLIDER_FIELDS];
@@ -114,20 +122,35 @@ export function DieStyleModal({ type, style, onConfirm, onCancel }: DieStyleModa
         ) : (
           <div className="style-modal__values">
             {texts.map((text, i) => (
-              <label
-                key={i}
-                className={`style-modal__value${i === 0 ? ' style-modal__value--min' : i === texts.length - 1 ? ' style-modal__value--max' : ''}`}
-                title={i === 0 ? 'Min face' : i === texts.length - 1 ? 'Max face' : undefined}
-              >
+              <div key={i} className="style-modal__value">
                 <span>{i + 1}</span>
                 <input
                   type="text"
+                  aria-label={`Value of face ${i + 1}`}
                   value={text}
                   placeholder={String(i + 1)}
                   maxLength={MAX_LABEL_LENGTH}
                   onChange={(e) => editLabels(texts.map((old, j) => (j === i ? e.target.value : old)))}
                 />
-              </label>
+                <input
+                  type="color"
+                  className={`glow-swatch${glows[i] ? '' : ' glow-swatch--empty'}`}
+                  aria-label={`Glow colour of face ${i + 1}`}
+                  title="Glow colour"
+                  value={glows[i] || '#4f7cff'}
+                  onChange={(e) => setGlow(i, e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="glow-clear"
+                  aria-label={`Remove glow of face ${i + 1}`}
+                  title="No glow"
+                  disabled={!glows[i]}
+                  onClick={() => setGlow(i, '')}
+                >
+                  ×
+                </button>
+              </div>
             ))}
           </div>
         )}

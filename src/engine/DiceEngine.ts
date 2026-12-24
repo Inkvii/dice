@@ -42,7 +42,7 @@ import {
   type DiceConfig,
   type DiceStyles,
   type DieResult,
-  dieExtreme,
+  dieGlow,
   dieText,
   dieValue,
   faceText,
@@ -79,6 +79,7 @@ interface DieInstance {
   face: number;
   /** Custom labels the die was built with (later style edits apply to the next throw). */
   labels: string[];
+  glows: string[];
   /** 0..1 spawn animation. */
   appear: number;
   /** Seconds until the die may be launched by the trampoline again. */
@@ -338,7 +339,7 @@ export class DiceEngine {
         this.physics.setKinematic(d.body);
         d.body.setLinvel({ x: 0, y: 0, z: 0 }, false);
         d.body.setAngvel({ x: 0, y: 0, z: 0 }, false);
-        this.factory?.setVariant(d.mesh, d.type, 'classic');
+        this.factory?.setGlow(d.mesh, d.type, null);
         d.mesh.scale.setScalar(1);
         d.restTime = 0;
         d.nudges = 0;
@@ -422,6 +423,7 @@ export class DiceEngine {
         mesh,
         body,
         labels: this.styles[type].labels,
+        glows: this.styles[type].glows,
         slot,
         pos,
         rot,
@@ -921,9 +923,12 @@ export class DiceEngine {
   }
 
   private finishRoll(): void {
-    const dice: DieResult[] = this.dice.map(({ id, type, face, labels }) =>
-      labels.length > 0 ? { id, type, face, label: faceText(labels, face) } : { id, type, face },
-    );
+    const dice = this.dice.map(({ id, type, face, labels, glows }) => {
+      const die: DieResult = { id, type, face };
+      if (labels.length > 0) die.label = faceText(labels, face);
+      if (glows.length > 0) die.glow = glows[face];
+      return die;
+    });
     const total = dice.reduce((s, d) => s + dieValue(d), 0);
     this.lastResult = { dice, total };
     if (import.meta.env.DEV) {
@@ -932,8 +937,8 @@ export class DiceEngine {
       );
     }
     // `dice` is in the same order as `this.dice`.
-    this.dice.forEach((d, i) => this.factory?.setVariant(d.mesh, d.type, dieExtreme(dice[i]) ?? 'classic'));
-    this.highlightDuration = dice.some((d) => dieExtreme(d) !== null)
+    this.dice.forEach((d, i) => this.factory?.setGlow(d.mesh, d.type, dieGlow(dice[i])));
+    this.highlightDuration = dice.some((d) => dieGlow(d) !== null)
       ? GLOW_HOLD
       : REST.highlightTime;
     // Dice are at rest: play the highlight, rollComplete is emitted when it ends.

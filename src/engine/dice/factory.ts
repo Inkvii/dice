@@ -1,19 +1,16 @@
 import { BufferGeometry, CanvasTexture, Mesh, MeshPhysicalMaterial } from 'three';
 import {
   defaultStyles,
-  EDGE_STYLES,
-  sameLabels,
+  glowStyle,
+  sameList,
   sameStyle,
   type DiceStyles,
-  type DieStyle,
   type DieType,
-  type DieVariant,
 } from '../types';
 import { getDieDefinition, type DieDefinition } from './definitions';
 import { buildDieGeometry, type AtlasLayout } from './geometry';
 import { createDieTexture, createEdgeTexture } from './textures';
 
-type EdgeVariant = Exclude<DieVariant, 'classic'>;
 type DieMesh = Mesh<BufferGeometry, MeshPhysicalMaterial>;
 
 interface DieAssets {
@@ -21,7 +18,8 @@ interface DieAssets {
   atlas: AtlasLayout;
   geometry: BufferGeometry;
   texture: CanvasTexture;
-  edgeTextures: Record<EdgeVariant, CanvasTexture>;
+  /** Edge overlay textures by colour, created when first needed. */
+  edgeTextures: Map<string, CanvasTexture>;
   hullPoints: Float32Array;
 }
 
@@ -56,27 +54,31 @@ export class DiceFactory {
       a.texture = createDieTexture(a.def, a.atlas, styles[type]);
       a.texture.anisotropy = this.anisotropy;
       const old = this.styles[type];
-      if (old.labelSize !== styles[type].labelSize || !sameLabels(old.labels, styles[type].labels)) {
-        for (const t of Object.values(a.edgeTextures)) t.dispose();
-        a.edgeTextures = this.createEdgeTextures(a.def, a.atlas, styles[type]);
-      }
+      if (old.labelSize !== styles[type].labelSize || !sameList(old.labels, styles[type].labels)) this.disposeEdgeTextures(a);
     }
     this.styles = styles;
   }
 
-  private createEdgeTextures(def: DieDefinition, atlas: AtlasLayout, style: DieStyle): Record<EdgeVariant, CanvasTexture> {
-    const create = (variant: EdgeVariant) => {
-      const texture = createEdgeTexture(def, atlas, EDGE_STYLES[variant].color, style);
+  private edgeTexture(type: DieType, color: string): CanvasTexture {
+    const a = this.getAssets(type);
+    let texture = a.edgeTextures.get(color);
+    if (!texture) {
+      texture = createEdgeTexture(a.def, a.atlas, color, this.styles[type]);
       texture.anisotropy = this.anisotropy;
-      return texture;
-    };
-    return { min: create('min'), max: create('max') };
+      a.edgeTextures.set(color, texture);
+    }
+    return texture;
+  }
+
+  private disposeEdgeTextures(a: DieAssets): void {
+    for (const t of a.edgeTextures.values()) t.dispose();
+    a.edgeTextures.clear();
   }
 
   private disposeAssets(a: DieAssets): void {
     a.geometry.dispose();
     a.texture.dispose();
-    for (const t of Object.values(a.edgeTextures)) t.dispose();
+    this.disposeEdgeTextures(a);
   }
 
   getAssets(type: DieType): DieAssets {
@@ -85,15 +87,14 @@ export class DiceFactory {
       const def = getDieDefinition(type);
       const { geometry, hullPoints, atlas } = buildDieGeometry(def, this.styles[type].bevel);
       const texture = createDieTexture(def, atlas, this.styles[type]);
-      const edgeTextures = this.createEdgeTextures(def, atlas, this.styles[type]);
       texture.anisotropy = this.anisotropy;
-      a = { def, atlas, geometry, texture, edgeTextures, hullPoints };
+      a = { def, atlas, geometry, texture, edgeTextures: new Map(), hullPoints };
       this.assets.set(type, a);
     }
     return a;
   }
 
-  /** Creates a die mesh with a hidden child overlay that paints the min / max edges. */
+  /** Creates a die mesh with a hidden child overlay that paints the glowing edges. */
   createMesh(type: DieType): DieMesh {
     const { geometry, texture } = this.getAssets(type);
     const { roughness, metalness, clearcoat, clearcoatRoughness } = this.styles[type];
@@ -119,17 +120,18 @@ export class DiceFactory {
     return mesh;
   }
 
-  /** Shows the min / max edge overlay on a die (or hides it for 'classic'); fade it in with `setEdgeBlend`. */
-  setVariant(mesh: DieMesh, type: DieType, variant: DieVariant): void {
+  /** Shows the edge overlay of a die in `color` (null hides it); fade it in with `setEdgeBlend`. */
+  setGlow(mesh: DieMesh, type: DieType, color: string | null): void {
     const overlay = mesh.children[0] as Mesh<BufferGeometry, MeshPhysicalMaterial>;
-    overlay.visible = variant !== 'classic';
+    overlay.visible = color !== null;
     overlay.material.opacity = 0;
     overlay.material.emissiveIntensity = 0;
-    if (variant === 'classic') return;
-    overlay.material.map = this.getAssets(type).edgeTextures[variant];
-    overlay.material.emissive.set(EDGE_STYLES[variant].glow);
+    if (color === null) return;
+    const style = glowStyle(color);
+    overlay.material.map = this.edgeTexture(type, style.color);
+    overlay.material.emissive.set(style.glow);
     overlay.material.needsUpdate = true;
-    this.glowIntensity.set(overlay, EDGE_STYLES[variant].glowIntensity);
+    this.glowIntensity.set(overlay, style.glowIntensity);
   }
 
   /** Blends the edge overlay in: t = 0 (hidden) .. 1 (full colour and glow). */

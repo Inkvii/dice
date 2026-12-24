@@ -657,6 +657,12 @@ button {
   text-transform: uppercase;
 }
 
+.result-row--glow {
+  border-color: var(--glow);
+  background: color-mix(in srgb, var(--glow) 18%, transparent);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--glow) 35%, transparent);
+}
+
 .result-row--max {
   background: rgba(255, 196, 61, 0.12);
   border-color: rgba(255, 207, 90, 0.5);
@@ -936,7 +942,7 @@ button {
   color: var(--text-dim);
 }
 
-.style-modal__value input {
+.style-modal__value input[type='text'] {
   width: 100%;
   min-width: 0;
   padding: 6px 8px;
@@ -948,20 +954,57 @@ button {
 }
 
 /* Drawn over the border: an offset outline gets clipped by the scrolling list. */
-.style-modal__value input:focus-visible {
+.style-modal__value input[type='text']:focus-visible {
   border-color: var(--accent-strong);
   outline: 1px solid var(--accent-strong);
   outline-offset: -1px;
 }
 
-.style-modal__value--min input,
-.style-modal__value--min input:focus-visible {
-  border-color: var(--danger);
-  outline-color: var(--danger);
+.glow-swatch {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  padding: 2px;
+  border: 1px solid var(--glass-border);
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
 }
 
-.style-modal__value--max input {
-  border-color: var(--accent-strong);
+.glow-swatch::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.glow-swatch::-webkit-color-swatch {
+  border: 0;
+  border-radius: 5px;
+}
+
+.glow-swatch--empty {
+  border-style: dashed;
+}
+
+.glow-swatch--empty::-webkit-color-swatch {
+  opacity: 0;
+}
+
+.glow-swatch--empty::-moz-color-swatch {
+  opacity: 0;
+}
+
+.glow-clear {
+  flex: none;
+  width: 22px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.glow-clear:disabled {
+  visibility: hidden;
 }
 
 .result-card__total--label {

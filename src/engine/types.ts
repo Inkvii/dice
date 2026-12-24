@@ -52,9 +52,55 @@ export function dieValue(die: DieResult): number {
   return dieCategory(die) === 'numeric' ? die.face + 1 : 0;
 }
 
-/** Whether a die shows its last or first face. Goes by face index, so it applies to label dice too. */
+/** Whether a die with default glows shows its last or first face. Goes by face index, so it applies to label dice too. */
 export function dieExtreme(die: DieResult): 'min' | 'max' | null {
+  if (die.glow !== undefined) return null;
   return die.face === DIE_SIDES[die.type] - 1 ? 'max' : die.face === 0 ? 'min' : null;
+}
+
+/** Default edge look of the min / max faces. `color` paints the edges, `glow` is the slight emissive tint. */
+export const EDGE_STYLES = {
+  min: { color: '#6e0820', glow: '#a00d2c', glowIntensity: 0.35 },
+  max: { color: '#ffc21a', glow: '#ffb400', glowIntensity: 0.5 },
+} as const;
+
+export interface GlowStyle {
+  color: string;
+  glow: string;
+  glowIntensity: number;
+}
+
+/** Look of a glow colour; the default min / max colours keep their own tuned emissive. */
+export function glowStyle(color: string): GlowStyle {
+  return Object.values(EDGE_STYLES).find((s) => s.color === color) ?? { color, glow: color, glowIntensity: 0.4 };
+}
+
+/** Glow colour per face of a die that was not customised: the first face as min, the last as max. */
+export function defaultGlows(type: DieType): string[] {
+  const glows = new Array<string>(DIE_SIDES[type]).fill('');
+  glows[0] = EDGE_STYLES.min.color;
+  glows[glows.length - 1] = EDGE_STYLES.max.color;
+  return glows;
+}
+
+/**
+ * Canonical form of custom glows: one colour per face ('' = no glow), or an
+ * empty array when they equal the default min / max glow.
+ */
+export function normalizeGlows(type: DieType, glows: readonly unknown[]): string[] {
+  if (glows.length === 0) return [];
+  const result = Array.from({ length: DIE_SIDES[type] }, (_, i) => {
+    const raw = glows[i];
+    return typeof raw === 'string' && HEX_COLOR.test(raw) ? raw.toLowerCase() : '';
+  });
+  return sameList(result, defaultGlows(type)) ? [] : result;
+}
+
+/** The colour a rolled die lights up in, if any. */
+export function dieGlow(die: DieResult): string | null {
+  if (die.glow !== undefined) return die.glow || null;
+  const extreme = dieExtreme(die);
+  return extreme ? EDGE_STYLES[extreme].color : null;
 }
 
 /** Base colour per die type (shared by the 3D dice and the UI chips). */
@@ -75,14 +121,6 @@ export const SURFACE_COLORS: Readonly<Record<DieType, string>> = {
   d20: '#dd8c37',
 };
 
-/** Surface variants: classic body, or the body with its edges recoloured. */
-export type DieVariant = 'classic' | 'min' | 'max';
-
-/** Edge look for the min / max variants. `color` paints the edges, `glow` is the slight emissive tint. */
-export const EDGE_STYLES = {
-  min: { color: '#6e0820', glow: '#a00d2c', glowIntensity: 0.35 },
-  max: { color: '#ffc21a', glow: '#ffb400', glowIntensity: 0.5 },
-} as const;
 
 /** Number of dice per type. */
 export type DiceConfig = Record<DieType, number>;
@@ -106,6 +144,8 @@ export interface DieResult {
   face: number;
   /** What the face showed; only set on categorical dice. Kept so history survives later label edits. */
   label?: string;
+  /** Only set on dice with custom glows: the colour of the rolled face, '' for none. */
+  glow?: string;
 }
 
 export interface RollResult {
@@ -220,16 +260,18 @@ export interface DieStyle extends DieSurface {
   labelSize: number;
   /** Custom face labels by face index, in the form of `normalizeLabels`. */
   labels: string[];
+  /** Custom glow colours by face index, in the form of `normalizeGlows`. */
+  glows: string[];
 }
 
 export type DiceStyles = Record<DieType, DieStyle>;
 
 const BUILT_IN_STYLES: Record<DieType, DieStyle> = {
-  d4: { face: '#ffc64d', edge: '#ffc766', number: '#000000', bevel: 2, roughness: 0, metalness: 1, clearcoat: 1, clearcoatRoughness: 1, labelSize: 0.31, labels: [] },
-  d6: { face: '#ffffff', edge: '#ffffff', number: '#000000', bevel: 1.4, roughness: 0.19, metalness: 1, clearcoat: 1, clearcoatRoughness: 0, labelSize: 0.52, labels: [] },
-  d8: { face: '#254279', edge: '#214582', number: '#ffffff', bevel: 0.33, roughness: 1, metalness: 0.24, clearcoat: 0.23, clearcoatRoughness: 0.74, labelSize: 0.52, labels: [] },
-  d12: { face: '#7a0000', edge: '#940000', number: '#ffffff', bevel: 1.32, roughness: 0.32, metalness: 0.66, clearcoat: 0.26, clearcoatRoughness: 0.18, labelSize: 0.48, labels: [] },
-  d20: { face: '#c78800', edge: '#a87b00', number: '#ffffff', bevel: 0.42, roughness: 0.21, metalness: 0.69, clearcoat: 0.41, clearcoatRoughness: 0.18, labelSize: 0.52, labels: [] },
+  d4: { face: '#ffc64d', edge: '#ffc766', number: '#000000', bevel: 2, roughness: 0, metalness: 1, clearcoat: 1, clearcoatRoughness: 1, labelSize: 0.31, labels: [], glows: [] },
+  d6: { face: '#ffffff', edge: '#ffffff', number: '#000000', bevel: 1.4, roughness: 0.19, metalness: 1, clearcoat: 1, clearcoatRoughness: 0, labelSize: 0.52, labels: [], glows: [] },
+  d8: { face: '#254279', edge: '#214582', number: '#ffffff', bevel: 0.33, roughness: 1, metalness: 0.24, clearcoat: 0.23, clearcoatRoughness: 0.74, labelSize: 0.52, labels: [], glows: [] },
+  d12: { face: '#7a0000', edge: '#940000', number: '#ffffff', bevel: 1.32, roughness: 0.32, metalness: 0.66, clearcoat: 0.26, clearcoatRoughness: 0.18, labelSize: 0.48, labels: [], glows: [] },
+  d20: { face: '#c78800', edge: '#a87b00', number: '#ffffff', bevel: 0.42, roughness: 0.21, metalness: 0.69, clearcoat: 0.41, clearcoatRoughness: 0.18, labelSize: 0.52, labels: [], glows: [] },
 };
 
 export function defaultStyle(type: DieType): DieStyle {
@@ -240,12 +282,12 @@ export function defaultStyles(): DiceStyles {
   return Object.fromEntries(DIE_TYPES.map((t) => [t, defaultStyle(t)])) as DiceStyles;
 }
 
-export function sameLabels(a: readonly string[], b: readonly string[]): boolean {
+export function sameList(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((text, i) => text === b[i]);
 }
 
 export function sameStyle(a: DieStyle, b: DieStyle): boolean {
-  return a.face === b.face && a.edge === b.edge && a.number === b.number && a.bevel === b.bevel && a.labelSize === b.labelSize && sameLabels(a.labels, b.labels) && SURFACE_KEYS.every((k) => a[k] === b[k]);
+  return a.face === b.face && a.edge === b.edge && a.number === b.number && a.bevel === b.bevel && a.labelSize === b.labelSize && sameList(a.labels, b.labels) && sameList(a.glows, b.glows) && SURFACE_KEYS.every((k) => a[k] === b[k]);
 }
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
@@ -280,6 +322,7 @@ export function parseStyles(value: unknown): DiceStyles {
           ? Math.min(labelSizeRange(type).max, Math.max(labelSizeRange(type).min, r.labelSize))
           : base.labelSize,
       labels: Array.isArray(r.labels) ? normalizeLabels(type, r.labels) : base.labels,
+      glows: Array.isArray(r.glows) ? normalizeGlows(type, r.glows) : base.glows,
     };
   }
   return result;
