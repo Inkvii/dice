@@ -937,7 +937,7 @@ export class DiceEngine {
       );
     }
     // `dice` is in the same order as `this.dice`.
-    this.dice.forEach((d, i) => this.factory?.setGlow(d.mesh, d.type, dieGlow(dice[i])));
+    this.dice.forEach((d, i) => this.factory?.setGlow(d.mesh, d.type, dieGlow(dice[i]), d.face));
     this.highlightDuration = dice.some((d) => dieGlow(d) !== null)
       ? GLOW_HOLD
       : REST.highlightTime;

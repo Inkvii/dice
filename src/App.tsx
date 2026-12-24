@@ -8,13 +8,14 @@ import { ResultPopup } from './components/ResultPopup';
 import { RollModeToggle } from './components/RollModeToggle';
 import { SettingsButton } from './components/SettingsButton';
 import { SettingsPanel } from './components/SettingsPanel';
-import { DEFAULT_SCENE, type SceneId } from './engine/config';
+import { DEFAULT_SCENE, SCENE_IDS, type SceneId } from './engine/config';
 import { saveThrow } from './engine/db';
 import { useDiceEngine } from './hooks/useDiceEngine';
 import { useCompositions } from './hooks/useCompositions';
 import { clearDefaultStyle, isStoredDefault, loadDefaultStyles, saveDefaultStyle } from './hooks/defaultStyles';
 import { useEscapeKey } from './hooks/useEscapeKey';
 import { useOnClickOutside } from './hooks/useOnClickOutside';
+import { useStoredState } from './hooks/useStoredState';
 import {
   countDice,
   DEFAULT_DICE_CONFIG,
@@ -39,6 +40,9 @@ const HINTS: Record<GamePhase, string> = {
   settled: '',
 };
 
+const parseBoolean = (raw: string) => raw === 'true';
+const parseScene = (raw: string) => SCENE_IDS.find((id) => id === raw) ?? null;
+
 /** Applies a +1 / −1 change while respecting the per-type, total and minimum limits. */
 function adjustConfig(config: DiceConfig, type: DieType, delta: 1 | -1): DiceConfig {
   const next = config[type] + delta;
@@ -51,7 +55,7 @@ export default function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [config, setConfig] = useState<DiceConfig>(() => ({ ...DEFAULT_DICE_CONFIG }));
   const [styles, setStyles] = useState<DiceStyles>(loadDefaultStyles);
-  const [scene, setScene] = useState<SceneId>(DEFAULT_SCENE);
+  const [scene, setScene] = useStoredState<SceneId>('dice.scene', DEFAULT_SCENE, parseScene);
   const [styleTarget, setStyleTarget] = useState<DieType | null>(null);
 
   const [rollMode, setRollMode] = useState<RollMode>('classic');
@@ -91,9 +95,9 @@ export default function App() {
   const panelId = useId();
   const compositionsId = useId();
   const compositionsRef = useRef<HTMLDivElement>(null);
-  // Stays as the user left it until they press the hide / show button.
-  const [compositionsVisible, setCompositionsVisible] = useState(true);
-  const [autoHideCompositions, setAutoHideCompositions] = useState(false);
+  // Stays as the user left it, also across reloads, until they press the hide / show button.
+  const [compositionsVisible, setCompositionsVisible] = useStoredState('dice.compositionsVisible', true, parseBoolean);
+  const [autoHideCompositions, setAutoHideCompositions] = useStoredState('dice.compositionsAutoHide', false, parseBoolean);
   const { compositions, add: addComposition, remove: removeComposition } = useCompositions();
   const historyId = useId();
   const historyRef = useRef<HTMLButtonElement>(null);

@@ -2,14 +2,13 @@ import { BufferGeometry, CanvasTexture, Mesh, MeshPhysicalMaterial } from 'three
 import {
   defaultStyles,
   glowStyle,
-  sameList,
   sameStyle,
   type DiceStyles,
   type DieType,
 } from '../types';
 import { getDieDefinition, type DieDefinition } from './definitions';
-import { buildDieGeometry, type AtlasLayout } from './geometry';
-import { createDieTexture, createEdgeTexture } from './textures';
+import { buildDieGeometry, buildGlowGeometry, type AtlasLayout } from './geometry';
+import { createDieTexture } from './textures';
 
 type DieMesh = Mesh<BufferGeometry, MeshPhysicalMaterial>;
 
@@ -18,8 +17,8 @@ interface DieAssets {
   atlas: AtlasLayout;
   geometry: BufferGeometry;
   texture: CanvasTexture;
-  /** Edge overlay textures by colour, created when first needed. */
-  edgeTextures: Map<string, CanvasTexture>;
+  /** Glow overlay geometry by rolled face, created when first needed. */
+  glowGeometries: Map<number, BufferGeometry>;
   hullPoints: Float32Array;
 }
 
@@ -53,32 +52,24 @@ export class DiceFactory {
       a.texture.dispose();
       a.texture = createDieTexture(a.def, a.atlas, styles[type]);
       a.texture.anisotropy = this.anisotropy;
-      const old = this.styles[type];
-      if (old.labelSize !== styles[type].labelSize || !sameList(old.labels, styles[type].labels)) this.disposeEdgeTextures(a);
     }
     this.styles = styles;
   }
 
-  private edgeTexture(type: DieType, color: string): CanvasTexture {
+  private glowGeometry(type: DieType, face: number): BufferGeometry {
     const a = this.getAssets(type);
-    let texture = a.edgeTextures.get(color);
-    if (!texture) {
-      texture = createEdgeTexture(a.def, a.atlas, color, this.styles[type]);
-      texture.anisotropy = this.anisotropy;
-      a.edgeTextures.set(color, texture);
+    let geometry = a.glowGeometries.get(face);
+    if (!geometry) {
+      geometry = buildGlowGeometry(a.def, this.styles[type].bevel, face);
+      a.glowGeometries.set(face, geometry);
     }
-    return texture;
-  }
-
-  private disposeEdgeTextures(a: DieAssets): void {
-    for (const t of a.edgeTextures.values()) t.dispose();
-    a.edgeTextures.clear();
+    return geometry;
   }
 
   private disposeAssets(a: DieAssets): void {
     a.geometry.dispose();
     a.texture.dispose();
-    this.disposeEdgeTextures(a);
+    for (const g of a.glowGeometries.values()) g.dispose();
   }
 
   getAssets(type: DieType): DieAssets {
@@ -88,13 +79,13 @@ export class DiceFactory {
       const { geometry, hullPoints, atlas } = buildDieGeometry(def, this.styles[type].bevel);
       const texture = createDieTexture(def, atlas, this.styles[type]);
       texture.anisotropy = this.anisotropy;
-      a = { def, atlas, geometry, texture, edgeTextures: new Map(), hullPoints };
+      a = { def, atlas, geometry, texture, glowGeometries: new Map(), hullPoints };
       this.assets.set(type, a);
     }
     return a;
   }
 
-  /** Creates a die mesh with a hidden child overlay that paints the glowing edges. */
+  /** Creates a die mesh with a hidden child overlay that draws the glowing frame. */
   createMesh(type: DieType): DieMesh {
     const { geometry, texture } = this.getAssets(type);
     const { roughness, metalness, clearcoat, clearcoatRoughness } = this.styles[type];
@@ -120,17 +111,17 @@ export class DiceFactory {
     return mesh;
   }
 
-  /** Shows the edge overlay of a die in `color` (null hides it); fade it in with `setEdgeBlend`. */
-  setGlow(mesh: DieMesh, type: DieType, color: string | null): void {
+  /** Frames the rolled `face` of a die in `color` (null hides the frame); fade it in with `setEdgeBlend`. */
+  setGlow(mesh: DieMesh, type: DieType, color: string | null, face = 0): void {
     const overlay = mesh.children[0] as Mesh<BufferGeometry, MeshPhysicalMaterial>;
     overlay.visible = color !== null;
     overlay.material.opacity = 0;
     overlay.material.emissiveIntensity = 0;
     if (color === null) return;
     const style = glowStyle(color);
-    overlay.material.map = this.edgeTexture(type, style.color);
+    overlay.geometry = this.glowGeometry(type, face);
+    overlay.material.color.set(style.color);
     overlay.material.emissive.set(style.glow);
-    overlay.material.needsUpdate = true;
     this.glowIntensity.set(overlay, style.glowIntensity);
   }
 

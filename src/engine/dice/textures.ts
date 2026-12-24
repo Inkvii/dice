@@ -154,39 +154,3 @@ export function createDieTexture(def: DieDefinition, atlas: AtlasLayout, style: 
   texture.needsUpdate = true;
   return texture;
 }
-
-/**
- * Transparent overlay holding the edges (bevels, gaps and a thin rim inside
- * each face) and the numerals, all in `edgeColor`. The rest stays transparent.
- */
-export function createEdgeTexture(def: DieDefinition, atlas: AtlasLayout, edgeColor: string, style: DieStyle): CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = atlas.width;
-  canvas.height = atlas.height;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('2D canvas not available');
-
-  ctx.fillStyle = edgeColor;
-  ctx.fillRect(0, 0, atlas.width, atlas.height);
-
-  def.faces.forEach((face, fi) => {
-    const f = atlas.faces[fi];
-    ctx.save();
-    tracePolygon(ctx, f);
-    ctx.clip();
-    ctx.clearRect(0, 0, atlas.width, atlas.height);
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = edgeColor;
-    ctx.lineWidth = f.inradiusPx * EDGE_BORDER * 2;
-    tracePolygon(ctx, f);
-    ctx.stroke();
-    ctx.restore();
-    // Numerals take the edge colour too.
-    drawFaceNumerals(ctx, def, face, f, style, edgeColor, false);
-  });
-
-  const texture = new CanvasTexture(canvas);
-  texture.colorSpace = SRGBColorSpace;
-  texture.needsUpdate = true;
-  return texture;
-}

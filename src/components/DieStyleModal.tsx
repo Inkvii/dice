@@ -13,7 +13,7 @@ interface DieStyleModalProps {
 const COLOR_FIELDS = [
   { key: 'face', label: 'Faces' },
   { key: 'edge', label: 'Edges' },
-  { key: 'number', label: 'Numbers' },
+  { key: 'number', label: 'Values' },
 ] as const;
 
 type SliderKey = 'roughness' | 'metalness' | 'clearcoat' | 'clearcoatRoughness' | 'bevel' | 'labelSize';
